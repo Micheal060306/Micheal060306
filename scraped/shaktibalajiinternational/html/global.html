@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Shakti Balaji International </title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="home.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+    <style>
+        body { margin: 0; padding: 0; }
+        #map { height: 100vh; width: 100%; }
+        .custom-popup { 
+            font-family: Arial; 
+            padding: 10px;
+            min-width: 200px;
+        }
+        .region-hq { color: #d9534f; font-weight: bold; }
+        .regional-office { color: #5bc0de; }
+        .operations { color: #5cb85c; }
+        .marker-cluster-small { background-color: rgba(181, 226, 140, 0.6); }
+        .marker-cluster-medium { background-color: rgba(241, 211, 87, 0.6); }
+        .marker-cluster-large { background-color: rgba(253, 156, 115, 0.6); }
+  
+   
+       
+        .custom-popup { font-family: Arial; text-align: center; }
+        
+        /* Background image overlay */
+        .background-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.3;
+            z-index: -1;
+            background-size: cover;
+            background-position: center;
+            background-image: url('images/gallery16.jpeg');
+        }
+    </style>
+</head>
+<body>
+       <!-- Preloader -->
+       <div id="preloader">
+        <img src="sbi-company-name.png" alt="Logo" class="preloader-logo">
+      </div>                                   
+    
+      <header id="header">
+        <nav class="navbar navbar-expand-lg navbar-light bg-transparent">
+          <div class="container d-flex justify-content-between align-items-center">
+            <!-- Logo and Company Name -->
+            <div class="d-flex align-items-center">
+              
+                <img src="s.png" alt="Shakti Balaji International Logo" class="site-logo">
+             
+              <div class="company-info ms-3">
+                <h1 class="company-name">SHAKTI BALAJI INTERNATIONAL</h1>
+                <p class="tagline-text">Connecting by Nature</p>
+              </div>
+            </div>
+    
+            <!-- Navbar Toggler -->
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+    
+            <!-- Navbar Links -->
+            <div class="collapse navbar-collapse" id="navbarNav">
+              <ul class="navbar-nav ms-auto">
+                <li class="nav-item"><a class="nav-link text-dark" href="index.html">Home</a></li>
+                <li class="nav-item"><a class="nav-link text-dark" href="about.html">About Us</a></li>
+                <!-- Product Dropdown Menu -->
+                <li class="nav-item dropdown">
+                  <a class="nav-link dropdown-toggle text-dark" href="#" id="productDropdown" role="button" data-bs-toggle="dropdown">
+                    Product
+                  </a>
+                  <ul class="dropdown-menu" aria-labelledby="productDropdown">
+                    
+                    <!-- Jumbo Bag with Sub-dropdown -->
+                    <li class="dropdown-submenu">
+                      <li><a class="dropdown-item" href="jumbo-bag.html">FIBC</a></li>
+                      <li class="dropdown-submenu"><a class="dropdown-item dropdown-toggle" href="types.html">Types of Jumbo Bag (FIBC)</a>
+                      <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="u-panel.html">U-Panel</a></li>
+                        <li><a class="dropdown-item" href="circular.html">Circular Bag</a></li>
+                        <li><a class="dropdown-item" href="single-loop-bag.html">Single loop bag</a></li>
+                        <li><a class="dropdown-item" href="double-loop-bag.html">Double loop Bag</a></li>
+                        <li><a class="dropdown-item" href="four-panel.html">Four-Panel Bag</a></li>
+                         <li><a class="dropdown-item" href="sleeve.html">Sleeve Lift Bag</a></li>
+                         <li><a class="dropdown-item" href="pyramid.html">Pyramid Bag</a></li>
+                        <li><a class="dropdown-item" href="baffle.html">Formstable Bag/Baffle Bag/Q-Bag</a></li>
+                        <li><a class="dropdown-item" href="#">Specialty Bags</a></li>
+                        <li><a class="dropdown-item" href="drum-bag.html">Drum bag</a></li>
+                        <li><a class="dropdown-item" href="container.html">container-bag</a></li>
+                        <li><a class="dropdown-item" href="platten.html">Platten Bag</a></li>
+                        <li><a class="dropdown-item" href="conductive.html">Conductive Bag</a></li>
+                        <li><a class="dropdown-item" href="skip.html">Skip Bag</a></li>
+                      </ul>
+                    </li></li>
+    
+    
+                    <li class="dropdown-submenu"><a class="dropdown-item dropdown-toggle" href="pp-woven-bags.html">PP Woven Bags</a>
+                      <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="transparent.html">Transparent PP Woven Bags</a></li>
+                        <li><a class="dropdown-item" href="gusseted.html">Gusseted PP Woven Bags</a></li>
+                        <li><a class="dropdown-item" href="laminated.html">Laminated PP Woven Bags</a></li>
+                        
+                      </ul></li>
+                      <li class="dropdown-submenu"><a class="dropdown-item dropdown-toggle" href="liners.html">Liners</a>
+                      <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" href="formfit.html">FormFit Liner</a></li>
+                        <li><a class="dropdown-item" href="conductiveliner.html">Conductive Liner</a></li>
+                        <li><a class="dropdown-item" href="baffleliner.html">Baffle liner</a></li>
+                        <li><a class="dropdown-item" href="garbage.html">Garbage</a></li>
+                            <li><a class="dropdown-item" href="small-bag-liner.html">Small Bag Liner</a></li>
+                    </ul>
+                  </li>
+                  <li><a class="dropdown-item" href="container-liner.html">Container Liner</a></li>
+                      <li><a class="dropdown-item" href="tarpaulin.html">Tarpaulin</a></li>
+                      <li><a class="dropdown-item" href="jute.html">Jute</a></li>
+                    </ul>
+                  </li>
+                  <li class="nav-item"><a class="nav-link text-dark" href="global.html">Global Presence</a></li>
+                <li class="nav-item"><a class="nav-link text-dark" href="gallery.html">Gallery</a></li>
+                <li class="nav-item"><a class="nav-link text-dark" href="career.html">Career</a></li>
+                
+                <li class="nav-item"><a class="nav-link text-dark" href="contact.html">Contact Us</a></li>
+              </ul>
+            </div>
+          </div>
+        </nav>
+    </header>
+    <center>
+    <h1>Our Global Footprint</h1>
+  </center>
+    <!-- Background image div -->
+    <div class="background-image"></div>
+    
+    <div id="map"></div>
+    
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize the map
+        const map = L.map('map', {
+            center: [20, 0],
+            zoom: 2,
+            worldCopyJump: true,
+            maxBounds: [[-85, -180], [85, 180]]
+        });
+
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+
+        // Custom icons
+        const hqIcon = L.icon({
+            iconUrl: 'https://cdn-icons-png.flaticon.com/512/2776/2776067.png',
+            iconSize: [32, 32],
+            popupAnchor: [0, -15]
+        });
+        
+        const officeIcon = L.icon({
+            iconUrl: 'https://cdn-icons-png.flaticon.com/512/684/684908.png',
+            iconSize: [28, 28],
+            popupAnchor: [0, -14]
+        });
+
+        // Global offices data - Only markers
+        const offices = [
+            // Headquarters
+            { name: "Global HQ (USA)", coords: [40.7128, -74.0060], type: "region-hq", details: "New York Headquarters" },
+            
+            // Middle East
+            { name: "Dubai (UAE)", coords: [25.2048, 55.2708], type: "regional-office", details: "Middle East Hub" },
+            { name: "Riyadh (Saudi Arabia)", coords: [24.7136, 46.6753], type: "operations", details: "Saudi Operations" },
+            { name: "Muscat (Oman)", coords: [23.5880, 58.3829], type: "operations", details: "Oman Office" },
+            { name: "Doha (Qatar)", coords: [25.2769, 51.5200], type: "operations", details: "Qatar Office" },
+            { name: "Tel Aviv (Israel)", coords: [32.0853, 34.7818], type: "regional-office", details: "Israel Tech Center" },
+            
+            // Europe
+            { name: "London (UK)", coords: [51.5074, -0.1278], type: "regional-office", details: "UK Operations" },
+            { name: "Paris (France)", coords: [48.8566, 2.3522], type: "regional-office", details: "France Office" },
+            { name: "Berlin (Germany)", coords: [52.5200, 13.4050], type: "region-hq", details: "EMEA HQ" },
+            { name: "Warsaw (Poland)", coords: [52.2297, 21.0122], type: "operations", details: "Poland Office" },
+            { name: "Moscow (Russia)", coords: [55.7558, 37.6176], type: "operations", details: "Russia Office" },
+            { name: "Athens (Greece)", coords: [37.9838, 23.7275], type: "operations", details: "Greece Office" },
+            { name: "Prague (Czech Republic)", coords: [50.0755, 14.4378], type: "operations", details: "Czech Office" },
+            { name: "Rome (Italy)", coords: [41.9028, 12.4964], type: "regional-office", details: "Italy Office" },
+            { name: "Istanbul (Turkey)", coords: [41.0082, 28.9784], type: "regional-office", details: "Turkey Office" },
+            
+            // Asia
+            { name: "Singapore", coords: [1.3521, 103.8198], type: "region-hq", details: "APAC HQ" },
+            { name: "Seoul (South Korea)", coords: [37.5665, 126.9780], type: "regional-office", details: "Korea Office" },
+            { name: "Beijing (China)", coords: [39.9042, 116.4074], type: "regional-office", details: "China Main Office" },
+            { name: "Shanghai (China)", coords: [31.2304, 121.4737], type: "operations", details: "China East Office" },
+            { name: "Tokyo (Japan)", coords: [35.6762, 139.6503], type: "regional-office", details: "Japan HQ" },
+            { name: "Osaka (Japan)", coords: [34.6937, 135.5023], type: "operations", details: "Japan West Office" },
+            
+            // Americas
+            { name: "Toronto (Canada)", coords: [43.6532, -79.3832], type: "regional-office", details: "Canada HQ" },
+            { name: "Vancouver (Canada)", coords: [49.2827, -123.1207], type: "operations", details: "West Canada Office" },
+            { name: "Mexico City (Mexico)", coords: [19.4326, -99.1332], type: "regional-office", details: "Mexico HQ" },
+            { name: "Monterrey (Mexico)", coords: [25.6866, -100.3161], type: "operations", details: "North Mexico Office" },
+            { name: "Panama City (Panama)", coords: [8.9824, -79.5199], type: "operations", details: "Central America Hub" },
+            { name: "San José (Costa Rica)", coords: [9.9281, -84.0907], type: "operations", details: "Costa Rica Office" },
+            { name: "São Paulo (Brazil)", coords: [-23.5505, -46.6333], type: "regional-office", details: "Brazil HQ" },
+            { name: "Rio de Janeiro (Brazil)", coords: [-22.9068, -43.1729], type: "operations", details: "Brazil East Office" },
+            { name: "Santiago (Chile)", coords: [-33.4489, -70.6693], type: "regional-office", details: "Chile HQ" },
+            { name: "Valparaíso (Chile)", coords: [-33.0472, -71.6127], type: "operations", details: "Chile West Office" },
+            { name: "Buenos Aires (Argentina)", coords: [-34.6037, -58.3816], type: "regional-office", details: "Argentina HQ" },
+            { name: "Bogotá (Colombia)", coords: [4.7110, -74.0721], type: "operations", details: "Colombia Office" },
+            { name: "Lima (Peru)", coords: [-12.0464, -77.0428], type: "operations", details: "Peru Office" },
+            
+            // Other Regions
+            { name: "Sydney (Australia)", coords: [-33.8688, 151.2093], type: "regional-office", details: "Australia HQ" },
+            { name: "Mumbai (India)", coords: [19.0760, 72.8777], type: "regional-office", details: "India West Office" },
+            { name: "Johannesburg (South Africa)", coords: [-26.2041, 28.0473], type: "regional-office", details: "Africa Office" }
+        ];
+
+        // Add markers to map
+        offices.forEach(office => {
+            const icon = office.type === "region-hq" ? hqIcon : officeIcon;
+            
+            L.marker(office.coords, { icon })
+                .addTo(map)
+                .bindPopup(`
+                    <div class="custom-popup">
+                        <span class="${office.type}">${office.name}</span><br>
+                        ${office.details}
+                    </div>
+                `);
+        });
+    </script>
+
+<script src="script.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/5.1.3/css/bootstrap.min.css">
+  
+<!-- FontAwesome for Icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+
+<center>
+<footer class="footer">
+  <div class="container text-center">
+    <div class="social-icons mb-3">
+      <a href="https://www.instagram.com/shakti_balaji_international_/" target="_blank" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+      <a href="https://x.com/shakti_balaji" target="_blank" aria-label="X"><i class="fab fa-x-twitter"></i></a>
+      <a href="https://www.linkedin.com/in/shakti-balaji-international-81052035a/" target="_blank" aria-label="LinkedIn"><i class="fab fa-linkedin"></i></a>
+      <a href="https://www.facebook.com/people/Shakti-Balaji/pfbid02bpj7upaURFRJpbnthHBfj2DFRWArh5XgqMBsx5AouGSzuwqxffVSbDLmNPQovsf7l/" target="_blank" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
+      <a href="https://www.threads.net/@shakti_balaji_international_" target="_blank" aria-label="Threads"><i class="fab fa-threads"></i></a>
+    </div>
+      <div class="translate-box mb-3" id="google_translate_element"></div>
+  
+      <p>&copy; 2025 Shakti Balaji International. All rights reserved.</p>
+   
+  </footer>
+         </center>
+  <script type="text/javascript">
+    function googleTranslateElementInit() {
+      new google.translate.TranslateElement({
+        pageLanguage: 'en',
+        includedLanguages: 'en,es,de,fr,pl,ru,hi,ar,el,ka,cs,nl,iw,it,tr,ko,zh-CN,ja,ta',
+        autoDisplay: false
+      }, 'google_translate_element');
+    }
+  </script>
+  <script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>            
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
