@@ -1,0 +1,102 @@
+# =====================================================================
+#  Shakti Balaji International - Apache configuration (.htaccess)
+#  Upload this file to the website's root folder, next to index.html.
+#  Needs Apache 2.4 with mod_rewrite (standard on most shared hosting).
+# =====================================================================
+
+# ---- Basics ---------------------------------------------------------
+Options -Indexes
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+ErrorDocument 404 /404.html
+
+<IfModule mod_mime.c>
+  AddType image/webp                 .webp
+  AddType application/manifest+json  .webmanifest
+  AddType application/xml            .xml
+  AddCharset UTF-8 .html .css .js .xml .txt
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # ---- 1. One address for the whole site: https://www. ---------------
+  # Works behind Cloudflare or a load balancer too (X-Forwarded-Proto).
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} ^(www\.)?shaktibalajiinternational\.com$ [NC]
+  RewriteRule ^ https://www.shaktibalajiinternational.com%{REQUEST_URI} [R=301,L,NE]
+
+  RewriteCond %{HTTP_HOST} ^shaktibalajiinternational\.com$ [NC]
+  RewriteRule ^ https://www.shaktibalajiinternational.com%{REQUEST_URI} [R=301,L,NE]
+
+  # ---- 2. /index.html -> /  (the home page has one address) -----------
+  RewriteCond %{THE_REQUEST} \s/+index\.html[\s?] [NC]
+  RewriteRule ^index\.html$ https://%{HTTP_HOST}/ [R=301,L]
+
+  # ---- 3. Pages that moved or were removed -------------------------------
+  RewriteRule ^guides\.html$ https://%{HTTP_HOST}/products.html [R=301,L,NC]
+  RewriteRule ^careers\.html$ https://%{HTTP_HOST}/career.html [R=301,L,NC]
+  RewriteRule ^contact-us\.html$ https://%{HTTP_HOST}/contact.html [R=301,L,NC]
+  RewriteRule ^about-us\.html$ https://%{HTTP_HOST}/about.html [R=301,L,NC]
+
+  # ---- 4. Address typed without .html  (/about -> /about.html) ----------
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.+?)/?$ https://%{HTTP_HOST}/$1.html [R=301,L]
+
+  # ---- 5. Hide dot-files (keeps /.well-known for SSL certificates) ------
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+</IfModule>
+
+# ---- Keep ad landing pages and the thank-you page out of Google ------
+# (each page also carries <meta name="robots" content="noindex">)
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#^/lp/# || %{REQUEST_URI} =~ m#^/thank-you\.html$# || %{REQUEST_URI} =~ m#^/404\.html$#">
+    Header set X-Robots-Tag "noindex, follow"
+  </If>
+
+  # ---- Security headers ------------------------------------------------
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+  # Turn on once https:// works on every page (tells browsers: always use https)
+  # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+  # ---- Caching: pages always fresh, files cached ---------------------
+  <FilesMatch "\.(html|xml|txt)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\.(css|js)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+  <FilesMatch "\.(webp|jpe?g|png|gif|svg|ico|woff2?)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresDefault                       "access plus 1 week"
+  ExpiresByType text/html              "access plus 0 seconds"
+  ExpiresByType application/xml        "access plus 0 seconds"
+  ExpiresByType text/plain             "access plus 0 seconds"
+  ExpiresByType text/css               "access plus 1 week"
+  ExpiresByType text/javascript        "access plus 1 week"
+  ExpiresByType application/javascript "access plus 1 week"
+  ExpiresByType image/webp             "access plus 1 month"
+  ExpiresByType image/jpeg             "access plus 1 month"
+  ExpiresByType image/png              "access plus 1 month"
+  ExpiresByType image/svg+xml          "access plus 1 month"
+</IfModule>
+
+# ---- Compression (smaller, faster pages) -----------------------------
+<IfModule mod_brotli.c>
+  AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/plain text/xml application/xml application/javascript text/javascript image/svg+xml application/ld+json
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/xml application/javascript text/javascript image/svg+xml application/ld+json
+</IfModule>
