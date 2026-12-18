@@ -1,8 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireApprover, requireUser } from "@/lib/auth";
-import { countLeaveDays, getOrCreateBalance } from "@/lib/leave";
+import { requireUser } from "@/lib/auth";
+import { balancesFor, countLeaveDays } from "@/lib/leave";
+import { audit, notifyApprover } from "@/lib/notify";
+import { dateKey } from "@/lib/time";
 import type { Result } from "./types";
 
 const D = /^\d{4}-\d{2}-\d{2}$/;
@@ -11,37 +13,28 @@ export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
   const user = await requireUser();
   const leaveTypeId = String(fd.get("leaveTypeId") || "");
   const fromDate = String(fd.get("fromDate") || "");
-  const toDate = String(fd.get("toDate") || fromDate);
-  const halfDay = fd.get("halfDay") === "on";
+  const session = String(fd.get("session") || "FULL");
+  const toDate = session === "FULL" ? String(fd.get("toDate") || fromDate) : fromDate;
   const reason = String(fd.get("reason") || "").trim();
   if (!D.test(fromDate) || !D.test(toDate) || toDate < fromDate) return { error: "Choose a valid date range." };
-  if (halfDay && fromDate !== toDate) return { error: "Half-day leave must be a single date." };
+  if (!["FULL", "FIRST_HALF", "SECOND_HALF"].includes(session)) return { error: "Invalid session." };
   if (!reason) return { error: "Please give a reason." };
+  if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) return { error: "A request can't span two calendar years — split it." };
   const type = await db.leaveType.findFirst({ where: { id: leaveTypeId, active: true } });
   if (!type) return { error: "Choose a leave type." };
-  if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) return { error: "A request can't span two calendar years — split it." };
-
-  const days = await countLeaveDays(fromDate, toDate, halfDay);
+  const days = await countLeaveDays(user, fromDate, toDate, session);
   if (days <= 0) return { error: "Those dates are all holidays or weekly-offs." };
-
-  const overlap = await db.leaveRequest.findFirst({
-    where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { lte: toDate }, toDate: { gte: fromDate } },
-  });
+  const overlap = await db.leaveRequest.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { lte: toDate }, toDate: { gte: fromDate } } });
   if (overlap) return { error: "You already have a leave request covering some of these dates." };
-
   if (type.paid) {
-    const bal = await getOrCreateBalance(user.id, type.id, Number(fromDate.slice(0, 4)));
-    const pending = await db.leaveRequest.aggregate({
-      where: { userId: user.id, leaveTypeId: type.id, status: "PENDING", fromDate: { startsWith: fromDate.slice(0, 4) } },
-      _sum: { days: true },
-    });
-    const available = bal.credited - bal.used - (pending._sum.days ?? 0);
+    const b = (await balancesFor(user.id, Number(fromDate.slice(0, 4)))).find((x) => x.type.id === type.id)!;
+    const available = b.available - b.pending;
     if (days > available) return { error: `Insufficient ${type.name} balance: ${available} day(s) available, ${days} requested.` };
   }
-  await db.leaveRequest.create({
-    data: { userId: user.id, leaveTypeId: type.id, fromDate, toDate, halfDay, days, reason: reason.slice(0, 1000) },
-  });
-  revalidatePath("/leave");
+  const r = await db.leaveRequest.create({ data: { userId: user.id, leaveTypeId: type.id, fromDate, toDate, session, days, reason: reason.slice(0, 1000) } });
+  await notifyApprover(user, `${user.name} applied for ${type.name}`, `${fromDate}${toDate !== fromDate ? ` – ${toDate}` : ""} · ${days} day(s)`);
+  await audit(user, "create", "LeaveRequest", r.id, `${type.code} ${fromDate}..${toDate}`);
+  revalidatePath("/leave", "layout");
   return { ok: true, message: `Leave request for ${days} day(s) submitted.` };
 }
 
@@ -49,38 +42,37 @@ export async function cancelLeave(id: string) {
   const user = await requireUser();
   const r = await db.leaveRequest.findFirst({ where: { id, userId: user.id }, include: { leaveType: true } });
   if (!r || !["PENDING", "APPROVED"].includes(r.status)) return { error: "This request can't be cancelled." };
+  if (r.status === "APPROVED" && r.fromDate <= dateKey()) return { error: "Leave that has started can't be cancelled. Contact HR." };
   await db.$transaction(async (tx) => {
     await tx.leaveRequest.update({ where: { id }, data: { status: "CANCELLED" } });
     if (r.status === "APPROVED" && r.leaveType.paid)
-      await tx.leaveBalance.updateMany({
-        where: { userId: r.userId, leaveTypeId: r.leaveTypeId, year: Number(r.fromDate.slice(0, 4)) },
-        data: { used: { decrement: r.days } },
-      });
+      await tx.leaveBalance.updateMany({ where: { userId: r.userId, leaveTypeId: r.leaveTypeId, year: Number(r.fromDate.slice(0, 4)) }, data: { used: { decrement: r.days } } });
   });
-  revalidatePath("/leave");
+  await audit(user, "cancel", "LeaveRequest", id);
+  revalidatePath("/leave", "layout");
   return { ok: true };
 }
 
-export async function decideLeave(id: string, decision: "APPROVED" | "REJECTED", remark = "") {
-  const me = await requireApprover();
-  const r = await db.leaveRequest.findUnique({ where: { id }, include: { user: true, leaveType: true } });
-  if (!r || r.status !== "PENDING") return { error: "Request is no longer pending." };
-  if (me.role !== "ADMIN" && r.user.managerId !== me.id) return { error: "Not your reportee." };
-  if (r.userId === me.id && me.role !== "ADMIN") return { error: "You can't approve your own leave." };
-  const year = Number(r.fromDate.slice(0, 4));
-  if (decision === "APPROVED" && r.leaveType.paid) await getOrCreateBalance(r.userId, r.leaveTypeId, year);
-  await db.$transaction(async (tx) => {
-    await tx.leaveRequest.update({
-      where: { id },
-      data: { status: decision, approverId: me.id, decidedAt: new Date(), remark: remark.slice(0, 500) },
-    });
-    if (decision === "APPROVED" && r.leaveType.paid) {
-      await tx.leaveBalance.update({
-        where: { userId_leaveTypeId_year: { userId: r.userId, leaveTypeId: r.leaveTypeId, year } },
-        data: { used: { increment: r.days } },
-      });
-    }
-  });
-  revalidatePath("/", "layout");
-  return { ok: true };
+export async function requestCompOff(_: Result, fd: FormData): Promise<Result> {
+  const user = await requireUser();
+  const workedDate = String(fd.get("workedDate") || "");
+  const duration = String(fd.get("duration")) === "0.5" ? 0.5 : 1;
+  const fromTime = String(fd.get("fromTime") || ""), toTime = String(fd.get("toTime") || "");
+  const expiryDate = String(fd.get("expiryDate") || "");
+  const reason = String(fd.get("reason") || "").trim();
+  if (!D.test(workedDate) || workedDate > dateKey()) return { error: "Choose the date you worked (today or earlier)." };
+  if (!D.test(expiryDate) || expiryDate < workedDate) return { error: "Expiry date must be after the worked date." };
+  if (!reason) return { error: "Please give a reason." };
+  const { dayWeight, shiftFor, holidaysBetween } = await import("@/lib/shift");
+  const shift = await shiftFor(user);
+  const isHoliday = (await holidaysBetween(workedDate, workedDate, user.locationId)).length > 0;
+  if (!isHoliday && dayWeight(workedDate, shift) === 1) return { error: "Comp-off can only be requested for a holiday or weekly-off you worked on." };
+  const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: workedDate } } });
+  if (!att) return { error: "No attendance is recorded on that date. Regularize it first." };
+  if (await db.compOff.findFirst({ where: { userId: user.id, workedDate, status: { in: ["PENDING", "APPROVED"] } } })) return { error: "A comp-off request already exists for that date." };
+  const r = await db.compOff.create({ data: { userId: user.id, workedDate, duration, fromTime, toTime, expiryDate, reason: reason.slice(0, 500) } });
+  await notifyApprover(user, `${user.name} requested a comp-off`, `Worked on ${workedDate}`);
+  await audit(user, "create", "CompOff", r.id);
+  revalidatePath("/leave", "layout");
+  return { ok: true, message: "Comp-off request submitted." };
 }

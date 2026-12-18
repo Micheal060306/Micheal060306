@@ -1,64 +1,49 @@
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Pencil, UserPlus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { dateKey, fmtDate } from "@/lib/time";
+import { upsertEmployee } from "@/app/actions/admin";
+import { EmployeeFields } from "@/components/employee-fields";
+import { FormModal } from "@/components/request-bits";
 import { Avatar, Badge, Card, PageHeader } from "@/components/ui";
-import { EmployeeForm } from "./form";
 
-export default async function Employees({ searchParams }: { searchParams: Promise<{ q?: string; edit?: string; new?: string }> }) {
-  await requireAdmin();
+export default async function Employees({ searchParams }: { searchParams: Promise<{ q?: string; dept?: string; status?: string; new?: string }> }) {
+  const me = await requireAdmin();
   const sp = await searchParams;
-  const q = (sp.q ?? "").trim();
-  const [users, departments, offices, all] = await Promise.all([
+  const q = sp.q?.trim();
+  const [users, depts, locations, shifts, all] = await Promise.all([
     db.user.findMany({
-      where: q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }, { empCode: { contains: q } }] } : {},
-      include: { department: true, office: true, manager: true }, orderBy: [{ active: "desc" }, { name: "asc" }],
+      where: { ...(sp.status === "inactive" ? { active: false } : sp.status === "all" ? {} : { active: true }), ...(sp.dept ? { departmentId: sp.dept } : {}), ...(q ? { OR: [{ name: { contains: q } }, { empCode: { contains: q } }, { email: { contains: q } }] } : {}) },
+      include: { department: true, manager: true, location: true, shift: true }, orderBy: { empCode: "asc" },
     }),
-    db.department.findMany({ orderBy: { name: "asc" } }),
-    db.office.findMany({ orderBy: { name: "asc" } }),
-    db.user.findMany({ where: { active: true, role: { in: ["ADMIN", "MANAGER"] } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.department.findMany({ orderBy: { name: "asc" } }), db.location.findMany({ orderBy: { name: "asc" } }), db.shift.findMany({ orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
-  const editing = sp.edit ? users.find((u) => u.id === sp.edit) ?? (await db.user.findUnique({ where: { id: sp.edit } })) : null;
-  const showForm = !!editing || sp.new === "1";
-
+  const opts = { depts, locations, shifts, managers: all, canSuper: me.role === "SUPER_ADMIN" };
   return (
     <div>
-      <PageHeader title="Employees" subtitle={`${users.filter((u) => u.active).length} active · ${users.length} total`}
-        actions={<Link href="?new=1" className="btn-primary"><Plus size={16} /> Add employee</Link>} />
-      {showForm && (
-        <Card className="mb-6" title={editing ? `Edit · ${editing.name}` : "New employee"} action={<Link href="/admin/employees" className="text-sm text-muted hover:text-ink">Close</Link>}>
-          <EmployeeForm
-            key={editing?.id ?? "new"}
-            e={editing ? { ...editing, joinDate: dateKey(editing.joinDate) } : null}
-            departments={departments} offices={offices.map((o) => ({ id: o.id, name: o.name }))} managers={all.filter((m) => m.id !== editing?.id)}
-          />
-        </Card>
-      )}
+      <PageHeader title="Employees" subtitle={`${users.length} shown`}
+        actions={<FormModal label="Add employee" title="Add employee" action={upsertEmployee} icon={<UserPlus size={16} />} initiallyOpen={sp.new === "1"} submitLabel="Save" wide><EmployeeFields {...opts} /></FormModal>} />
+      <form className="card mb-4 flex flex-wrap items-end gap-3 p-4">
+        <label className="flex-1"><span className="label">Search</span><input name="q" defaultValue={q} className="input" placeholder="Name, ID or email" /></label>
+        <label><span className="label">Department</span><select name="dept" defaultValue={sp.dept ?? ""} className="input w-48"><option value="">All</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <label><span className="label">Status</span><select name="status" defaultValue={sp.status ?? ""} className="input w-36"><option value="">Active</option><option value="inactive">Inactive</option><option value="all">All</option></select></label>
+        <button className="btn-primary">Filter</button>
+      </form>
       <Card pad={false}>
-        <form className="flex items-center gap-2 border-b border-line px-5 py-3">
-          <Search size={16} className="text-muted" />
-          <input name="q" defaultValue={q} placeholder="Search by name, email or employee ID" className="w-full bg-transparent text-sm outline-none" />
-        </form>
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th>Employee</th><th>ID</th><th>Department</th><th>Reports to</th><th>Office</th><th>Joined</th><th>Role</th><th></th></tr></thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className={u.active ? "" : "opacity-50"}>
-                  <td><div className="flex items-center gap-3"><Avatar name={u.name} size={34} /><div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.email}</div></div></div></td>
-                  <td className="font-mono text-xs">{u.empCode}</td>
-                  <td>{u.department?.name ?? "—"}<div className="text-xs text-muted">{u.designation}</div></td>
-                  <td>{u.manager?.name ?? "—"}</td>
-                  <td>{u.office?.name ?? "—"}</td>
-                  <td className="whitespace-nowrap">{fmtDate(dateKey(u.joinDate))}</td>
-                  <td><Badge tone={u.role === "ADMIN" ? "brand" : u.role === "MANAGER" ? "blue" : "gray"}>{u.role}</Badge>{!u.active && <Badge tone="red">Inactive</Badge>}</td>
-                  <td><Link href={`?edit=${u.id}`} className="btn-ghost btn-sm">Edit</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <div className="overflow-x-auto"><table className="table"><thead><tr><th>Employee</th><th>Department</th><th>Manager</th><th>Location / shift</th><th>Joined</th><th>Role</th><th /></tr></thead><tbody>
+          {users.map((u) => (
+            <tr key={u.id} className={u.active ? "" : "opacity-60"}>
+              <td><Link href={`/profile?id=${u.id}`} className="flex items-center gap-3"><Avatar name={u.name} photo={u.photo} size={32} /><div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.empCode} · {u.designation}</div></div></Link></td>
+              <td>{u.department?.name ?? "—"}</td><td className="text-muted">{u.manager?.name ?? "—"}</td>
+              <td className="text-muted">{u.location?.name ?? "—"}<div className="text-xs">{u.shift?.name ?? "General"}</div></td>
+              <td className="text-muted">{fmtDate(dateKey(u.joinDate))}</td>
+              <td><Badge tone={u.role.includes("ADMIN") ? "brand" : u.role === "MANAGER" ? "blue" : "gray"}>{u.role.replace("_", " ").toLowerCase()}</Badge>{!u.active && <Badge tone="red">inactive</Badge>}</td>
+              <td><FormModal label="" title={`Edit ${u.name}`} action={upsertEmployee} className="btn-ghost btn-sm" icon={<Pencil size={13} />} submitLabel="Save" wide><EmployeeFields e={u} {...opts} /></FormModal></td>
+            </tr>
+          ))}
+        </tbody></table></div>
       </Card>
     </div>
   );

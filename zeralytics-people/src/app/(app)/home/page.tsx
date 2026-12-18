@@ -1,153 +1,144 @@
 import Link from "next/link";
-import { CalendarDays, Clock, Megaphone, PartyPopper, ClipboardList, ArrowRight } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { balancesFor, ensureQuartersCredited } from "@/lib/leave";
-import { dateKey, fmtDate, fmtTime, fmtDuration } from "@/lib/time";
-import { PunchCard } from "@/components/punch-card";
+import { ensureQuartersCredited } from "@/lib/leave";
+import { dayStatuses } from "@/lib/attendance";
+import { shiftFor } from "@/lib/shift";
+import { wallPosts } from "@/lib/wall";
 import { mapsLink } from "@/lib/geo";
-import { Avatar, Card, Empty, Status } from "@/components/ui";
+import { addDays, dateKey, fmtDate, fmtDuration, fmtTime, weekday } from "@/lib/time";
+import { PunchCard, ShiftCountdown } from "@/components/punch-card";
+import { Wall } from "@/components/wall";
+import { Avatar, Card, Empty, Status, cx } from "@/components/ui";
 
-export default async function HomePage() {
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export default async function Overview({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
+  const tab = (await searchParams).tab === "feeds" ? "feeds" : "activities";
   const today = dateKey();
   await ensureQuartersCredited();
-  const [s, att, entries, projects, balances, holidays, news, leaveToday, myLeave, todayHoliday, week] = await Promise.all([
-    getSettings(),
+  const monday = addDays(today, -((weekday(today) + 6) % 7));
+  const [s, shift, att, logs, projects, week, manager, deptMembers] = await Promise.all([
+    getSettings(), shiftFor(user),
     db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
-    db.timesheetEntry.findMany({ where: { userId: user.id, date: today }, include: { project: true }, orderBy: { startTime: "asc" } }),
-    db.project.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    balancesFor(user.id, Number(today.slice(0, 4))),
-    db.holiday.findMany({ where: { date: { gte: today } }, orderBy: { date: "asc" }, take: 4 }),
-    db.announcement.findMany({ orderBy: { createdAt: "desc" }, take: 3 }),
-    db.leaveRequest.findMany({ where: { status: "APPROVED", fromDate: { lte: today }, toDate: { gte: today } }, include: { user: true, leaveType: true } }),
-    db.leaveRequest.findFirst({ where: { userId: user.id, status: "APPROVED", fromDate: { lte: today }, toDate: { gte: today } }, include: { leaveType: true } }),
-    db.holiday.findUnique({ where: { date: today } }),
-    db.attendance.findMany({ where: { userId: user.id }, orderBy: { date: "desc" }, take: 7 }),
+    db.timeLog.findMany({ where: { userId: user.id, date: today }, include: { project: true }, orderBy: { startTime: "asc" } }),
+    db.project.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" } }),
+    dayStatuses(user, monday, addDays(monday, 6)),
+    user.managerId ? db.user.findUnique({ where: { id: user.managerId }, include: { attendance: { where: { date: today } } } }) : null,
+    user.departmentId ? db.user.findMany({ where: { departmentId: user.departmentId, active: true, id: { not: user.id } }, include: { attendance: { where: { date: today } } }, orderBy: { name: "asc" } }) : [],
   ]);
-
+  const posts = tab === "feeds" ? await wallPosts(user.id, { feed: user.departmentId }) : [];
   const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hourCycle: "h23" }).format(new Date()));
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const weekMinutes = week.reduce((a, w) => a + w.workMinutes, 0);
+  const status = (a?: { checkOutAt: Date | null }[]) => (!a?.length ? "Yet to check-in" : a[0].checkOutAt ? "Checked out" : "In");
+  const planned = logs.filter((l) => l.planned);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{greet}, {user.name.split(" ")[0]} 👋</h1>
-        <p className="mt-1 text-sm text-muted">{user.designation}{user.office ? ` · ${user.office.name}` : ""}</p>
-      </div>
-
-      <PunchCard
-        state={!att ? "none" : att.checkOutAt ? "out" : "in"}
-        checkInLabel={fmtTime(att?.checkInAt)}
-        checkOutLabel={fmtTime(att?.checkOutAt)}
-        mapUrl={att ? mapsLink(att.checkInLat, att.checkInLng) : undefined}
-        onLeave={myLeave?.leaveType.name ?? null}
-        holiday={todayHoliday?.name ?? null}
-        flow={{
-          office: user.office ? { name: user.office.name, lat: user.office.lat, lng: user.office.lng } : null,
-          projects: projects.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-          shift: { start: s.shiftStart, end: s.shiftEnd },
-          slotMinutes: Number(s.slotMinutes),
-          entries: entries.map((e) => ({ id: e.id, startTime: e.startTime, endTime: e.endTime, task: e.task, project: e.project?.name ?? null, status: e.status, remark: e.remark })),
-        }}
-      />
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2" title={<span className="flex items-center gap-2"><ClipboardList size={17} className="text-brand-500" /> Today&apos;s plan</span>}
-          action={<Link href="/timesheets" className="text-sm font-semibold text-brand-500 hover:underline">Timesheets</Link>} pad={false}>
-          {entries.length === 0 ? (
-            <Empty icon={<ClipboardList size={20} />} title="No plan yet" hint="Your timesheet opens when you check in. Plan your day from shift start to shift end." />
-          ) : (
-            <ul className="divide-y divide-line">
-              {entries.map((e) => (
-                <li key={e.id} className="flex items-center gap-4 px-5 py-3">
-                  <span className="w-24 shrink-0 font-mono text-xs text-muted">{e.startTime}–{e.endTime}</span>
-                  {e.project && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: e.project.color }} title={e.project.name} />}
-                  <span className="flex-1 text-sm">{e.task}{e.project && <span className="ml-2 text-xs text-muted">{e.project.name}</span>}</span>
-                  <Status s={e.status} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card title={<span className="flex items-center gap-2"><Clock size={17} className="text-brand-500" /> This week</span>}>
-          <div className="font-display text-3xl font-bold">{fmtDuration(weekMinutes)}</div>
-          <div className="text-xs text-muted">logged over the last {week.length} working day(s)</div>
-          <div className="mt-4 flex h-24 items-end gap-2">
-            {[...week].reverse().map((w) => (
-              <div key={w.id} className="flex h-full flex-1 flex-col items-center gap-1" title={`${fmtDate(w.date)} · ${fmtDuration(w.workMinutes)}`}>
-                <div className="flex w-full flex-1 items-end"><div className="w-full rounded-md bg-gradient-to-t from-brand-500 to-brand-300" style={{ height: `${Math.max(6, Math.min(100, (w.workMinutes / 600) * 100))}%` }} /></div>
-                <span className="text-[10px] text-muted">{fmtDate(w.date, { weekday: "narrow" })}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold">Leave balance</h2>
-          <Link href="/leave" className="flex items-center gap-1 text-sm font-semibold text-brand-500 hover:underline">Apply leave <ArrowRight size={14} /></Link>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {balances.map((b) => (
-            <div key={b.type.id} className="card relative overflow-hidden p-5">
-              <span className="absolute inset-y-0 left-0 w-1" style={{ background: b.type.color }} />
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted">{b.type.name}</div>
-              <div className="mt-2 flex items-baseline gap-1">
-                <span className="font-display text-3xl font-bold">{b.type.paid ? b.available : "∞"}</span>
-                {b.type.paid && <span className="text-sm text-muted">/ {b.credited} days</span>}
-              </div>
-              <div className="mt-1 text-xs text-muted">{b.type.paid ? `${b.used} used${b.pending ? ` · ${b.pending} pending` : ""} · +${b.type.quarterlyCredit}/quarter` : "Unpaid · no balance limit"}</div>
+    <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
+      <div className="space-y-5">
+        <PunchCard
+          user={{ name: user.name, empCode: user.empCode, designation: user.designation, photo: user.photo }}
+          state={!att ? "none" : att.checkOutAt ? "out" : "in"}
+          checkInAt={att?.checkInAt.toISOString()}
+          checkOutLabel={fmtTime(att?.checkOutAt)}
+          mapUrl={att?.checkInLat != null ? mapsLink(att.checkInLat, att.checkInLng!) : undefined}
+          flow={{
+            office: user.location ? { name: user.location.name, lat: user.location.lat, lng: user.location.lng } : null,
+            projects: projects.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+            shift: { start: shift.start, end: shift.end }, slotMinutes: Number(s.slotMinutes),
+            entries: planned.map((e) => ({ id: e.id, startTime: e.startTime, endTime: e.endTime, task: e.task, project: e.project?.name ?? null, status: e.status, remark: e.remark })),
+          }}
+        />
+        {manager && (
+          <Card title="Reporting Manager">
+            <div className="flex items-center gap-3">
+              <Avatar name={manager.name} photo={manager.photo} size={40} />
+              <div className="min-w-0 flex-1"><div className="text-xs text-muted">{manager.empCode}</div><div className="font-semibold">{manager.name}</div></div>
+              <StatusDot s={status(manager.attendance)} />
             </div>
-          ))}
-        </div>
+          </Card>
+        )}
+        <Card title={`Department Members${user.department ? ` · ${user.department.name}` : ""}`} pad={false}>
+          {deptMembers.length === 0 ? <p className="p-5 text-sm text-muted">No other members.</p> : (
+            <ul className="max-h-80 divide-y divide-line overflow-y-auto">
+              {deptMembers.map((m) => (
+                <li key={m.id} className="flex items-center gap-3 px-5 py-2.5">
+                  <Avatar name={m.name} photo={m.photo} size={32} />
+                  <div className="min-w-0 flex-1 text-sm"><div className="truncate font-medium">{m.name}</div><div className="text-xs text-muted">{m.empCode}</div></div>
+                  <StatusDot s={status(m.attendance)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card title={<span className="flex items-center gap-2"><CalendarDays size={17} className="text-brand-500" /> On leave today</span>} pad={false}>
-          {leaveToday.length === 0 ? <Empty title="Everyone's in" hint="No approved leave today." /> : (
-            <ul className="divide-y divide-line">
-              {leaveToday.map((l) => (
-                <li key={l.id} className="flex items-center gap-3 px-5 py-3">
-                  <Avatar name={l.user.name} size={32} />
-                  <div className="flex-1 text-sm"><div className="font-medium">{l.user.name}</div><div className="text-xs text-muted">{l.leaveType.name}</div></div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title={<span className="flex items-center gap-2"><PartyPopper size={17} className="text-brand-500" /> Upcoming holidays</span>} pad={false}>
-          {holidays.length === 0 ? <Empty title="No upcoming holidays" /> : (
-            <ul className="divide-y divide-line">
-              {holidays.map((h) => (
-                <li key={h.id} className="flex items-center gap-4 px-5 py-3">
-                  <div className="flex h-11 w-11 flex-col items-center justify-center rounded-xl bg-sun-100 text-amber-800">
-                    <span className="text-[10px] font-bold uppercase">{fmtDate(h.date, { month: "short" })}</span>
-                    <span className="font-display text-base font-bold leading-none">{h.date.slice(8)}</span>
+      <div className="min-w-0 space-y-5">
+        <div className="flex gap-1 border-b border-line">
+          {(["activities", "feeds"] as const).map((t) => (
+            <Link key={t} href={t === "activities" ? "/home" : "/home?tab=feeds"} className={cx("relative px-4 py-2.5 text-sm font-semibold capitalize", tab === t ? "text-brand-600" : "text-muted hover:text-ink")}>
+              {t}{tab === t && <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-brand-500" />}
+            </Link>
+          ))}
+          <Link href="/profile" className="px-4 py-2.5 text-sm font-semibold text-muted hover:text-ink">Profile</Link>
+        </div>
+
+        {tab === "feeds" ? <Wall posts={posts} departmentId={null} placeholder="Post to the organization wall…" /> : (
+          <>
+            <div className="card flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-brand-50 to-white p-5">
+              <div>
+                <div className="font-display text-xl font-bold">{greet}, {user.name.split(" ")[0]}</div>
+                <div className="mt-1 text-sm text-muted">
+                  {att && !att.checkOutAt ? <ShiftCountdown shiftEnd={shift.end} checkedIn /> : att ? `You worked ${fmtDuration(att.workMinutes)} today.` : `Have a productive day! Your shift is ${shift.name} [${shift.start} – ${shift.end}].`}
+                </div>
+              </div>
+              {att && <div className="text-right text-sm"><div className="text-muted">Total hours today</div><div className="font-display text-2xl font-bold">{fmtDuration(att.checkOutAt ? att.workMinutes : Math.round((Date.now() - att.checkInAt.getTime()) / 60000))}</div></div>}
+            </div>
+
+            <Card title="Work Schedule" action={<span className="text-xs text-muted">{fmtDate(monday, { day: "numeric", month: "short" })} – {fmtDate(addDays(monday, 6), { day: "numeric", month: "short", year: "numeric" })}</span>}>
+              <div className="mb-3 text-sm"><span className="font-semibold">{shift.name}</span> <span className="text-muted">[{shift.start} – {shift.end}]</span></div>
+              <div className="grid grid-cols-7 gap-2">
+                {week.map((d) => (
+                  <div key={d.date} className={cx("rounded-xl border p-2 text-center", d.date === today ? "border-brand-400 bg-brand-50" : "border-line")}>
+                    <div className="text-[11px] font-semibold uppercase text-muted">{DAY[weekday(d.date)]}</div>
+                    <div className="font-display text-lg font-bold">{Number(d.date.slice(8))}</div>
+                    <div className="mt-1 truncate text-[10px] font-semibold">
+                      {d.att ? <span className="text-emerald-600">{fmtDuration(d.att.workMinutes || 0) === "0h" && !d.att.checkOutAt ? "In" : fmtDuration(d.att.workMinutes)}</span>
+                        : d.status === "WEEKOFF" ? <span className="text-muted">Weekend</span>
+                        : d.status === "HOLIDAY" ? <span className="text-amber-700">Holiday</span>
+                        : d.status === "LEAVE" ? <span className="text-brand-600">Leave</span>
+                        : d.status === "ABSENT" ? <span className="text-red-500">Absent</span> : <span className="text-muted">{d.weight === 0.5 ? "0.5 Weekend" : "—"}</span>}
+                    </div>
                   </div>
-                  <div className="text-sm"><div className="font-medium">{h.name}</div><div className="text-xs text-muted">{fmtDate(h.date, { weekday: "long" })}</div></div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title={<span className="flex items-center gap-2"><Megaphone size={17} className="text-brand-500" /> Announcements</span>} pad={false}>
-          {news.length === 0 ? <Empty title="Nothing new" /> : (
-            <ul className="divide-y divide-line">
-              {news.map((n) => (
-                <li key={n.id} className="px-5 py-3">
-                  <div className="text-sm font-semibold">{n.title}</div>
-                  <div className="mt-0.5 line-clamp-2 text-sm text-muted">{n.body}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+                ))}
+              </div>
+            </Card>
+
+            <Card title={<span className="flex items-center gap-2"><ClipboardList size={17} className="text-brand-500" /> Today&apos;s plan</span>} action={<Link href="/time" className="text-sm font-semibold text-brand-500 hover:underline">Time Logs</Link>} pad={false}>
+              {logs.length === 0 ? <Empty title="No plan yet" hint="Your day plan opens when you check in." /> : (
+                <ul className="divide-y divide-line">
+                  {logs.map((e) => (
+                    <li key={e.id} className="flex items-center gap-4 px-5 py-3">
+                      <span className="w-24 shrink-0 font-mono text-xs text-muted">{e.startTime ? `${e.startTime}–${e.endTime || "…"}` : `${Math.round(e.minutes / 6) / 10} h`}</span>
+                      {e.project && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: e.project.color }} />}
+                      <span className="flex-1 text-sm">{e.task}{e.project && <span className="ml-2 text-xs text-muted">{e.project.name}</span>}</span>
+                      <Status s={e.status} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+function StatusDot({ s }: { s: string }) {
+  const tone = s === "In" ? "text-emerald-600" : s === "Checked out" ? "text-muted" : "text-amber-700";
+  return <span className={cx("flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold", tone)}><span className={cx("h-1.5 w-1.5 rounded-full", s === "In" ? "bg-emerald-500" : s === "Checked out" ? "bg-gray-400" : "bg-sun-400")} />{s}</span>;
 }

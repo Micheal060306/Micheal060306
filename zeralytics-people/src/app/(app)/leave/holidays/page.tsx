@@ -1,0 +1,53 @@
+import { Trash2 } from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { isAdmin } from "@/lib/roles";
+import { dateKey, fmtDate } from "@/lib/time";
+import { addHoliday, deleteHoliday } from "@/app/actions/admin";
+import { Field, Row } from "@/components/fields";
+import { ActionButton, FormModal } from "@/components/request-bits";
+import { Badge, Card, PageHeader } from "@/components/ui";
+
+export default async function Holidays({ searchParams }: { searchParams: Promise<{ year?: string; loc?: string }> }) {
+  const me = await requireUser();
+  const admin = isAdmin(me);
+  const sp = await searchParams;
+  const today = dateKey();
+  const year = Number(sp.year) || Number(today.slice(0, 4));
+  const loc = sp.loc ?? me.locationId ?? "";
+  const locations = await db.location.findMany({ orderBy: { name: "asc" } });
+  const list = await db.holiday.findMany({ where: { date: { startsWith: String(year) }, ...(loc ? { OR: [{ locationId: null }, { locationId: loc }] } : {}) }, include: { location: true }, orderBy: { date: "asc" } });
+  return (
+    <div>
+      <PageHeader title={`Holidays ${year}`} subtitle="Restricted holidays are optional — apply leave to take one."
+        actions={<div className="flex flex-wrap items-center gap-2">
+          <form className="flex gap-2">
+            <select name="year" defaultValue={year} className="input w-28">{[year - 1, year, year + 1].map((y) => <option key={y}>{y}</option>)}</select>
+            <select name="loc" defaultValue={loc} className="input w-44"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+            <button className="btn-ghost">View</button>
+          </form>
+          {admin && <FormModal label="Add holiday" title="Add a holiday" action={addHoliday} submitLabel="Add">
+            <Row><Field label="Date"><input type="date" name="date" className="input" required /></Field><Field label="Name"><input name="name" className="input" required /></Field></Row>
+            <Row>
+              <Field label="Classification"><select name="classification" className="input"><option value="HOLIDAY">Holiday</option><option value="RESTRICTED">Restricted holiday</option></select></Field>
+              <Field label="Location"><select name="locationId" className="input"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
+            </Row>
+          </FormModal>}
+        </div>} />
+      <Card pad={false}>
+        {list.length === 0 ? <p className="p-8 text-center text-sm text-muted">No holidays configured for {year}.</p> : (
+          <table className="table"><thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Classification</th><th>Location</th>{admin && <th />}</tr></thead><tbody>
+            {list.map((h) => (
+              <tr key={h.id} className={h.date < today ? "opacity-60" : ""}>
+                <td className="font-medium">{fmtDate(h.date)}</td><td className="text-muted">{fmtDate(h.date, { weekday: "long" })}</td><td>{h.name}</td>
+                <td><Badge tone={h.classification === "RESTRICTED" ? "blue" : "sun"}>{h.classification === "RESTRICTED" ? "Restricted" : "Holiday"}</Badge></td>
+                <td className="text-muted">{h.location?.name ?? "All locations"}</td>
+                {admin && <td className="text-right"><ActionButton action={deleteHoliday.bind(null, h.id)} label="" icon={<Trash2 size={14} />} confirmText={`Delete ${h.name}?`} /></td>}
+              </tr>
+            ))}
+          </tbody></table>
+        )}
+      </Card>
+    </div>
+  );
+}

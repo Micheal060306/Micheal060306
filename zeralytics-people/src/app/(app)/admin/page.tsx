@@ -1,84 +1,49 @@
 import Link from "next/link";
-import { CalendarDays, Clock, MapPin, UserCheck, UserX, Users } from "lucide-react";
+import { CalendarCheck2, Clock, LogOut, UserPlus, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
+import { approvalsFor, kindLabel } from "@/lib/approvals";
 import { db } from "@/lib/db";
-import { pendingApprovals } from "@/lib/approvals";
-import { ensureQuartersCredited } from "@/lib/leave";
-import { getSettings } from "@/lib/settings";
-import { dateKey, fmtDate, fmtTime, weekday } from "@/lib/time";
-import { mapsLink } from "@/lib/geo";
-import { Approvals } from "@/components/approvals";
-import { Avatar, Badge, Card, PageHeader, Stat, Status } from "@/components/ui";
-import { SelfieThumb } from "@/components/selfie-thumb";
+import { addDays, dateKey, fmtDate } from "@/lib/time";
+import { Avatar, Card, Stat } from "@/components/ui";
 
-export default async function AdminDashboard() {
-  await requireAdmin();
-  await ensureQuartersCredited();
+export default async function AdminHome() {
+  const me = await requireAdmin();
   const today = dateKey();
-  const s = await getSettings();
-  const [users, att, leave, items, holiday] = await Promise.all([
-    db.user.findMany({ where: { active: true }, include: { department: true }, orderBy: { name: "asc" } }),
-    db.attendance.findMany({ where: { date: today }, include: { user: { include: { office: true } } }, orderBy: { checkInAt: "desc" } }),
-    db.leaveRequest.findMany({ where: { status: "APPROVED", fromDate: { lte: today }, toDate: { gte: today } }, include: { leaveType: true } }),
-    pendingApprovals({}),
-    db.holiday.findUnique({ where: { date: today } }),
+  const [active, inToday, late, onLeave, pending, joiners, exits, depts] = await Promise.all([
+    db.user.count({ where: { active: true } }),
+    db.attendance.count({ where: { date: today } }),
+    db.attendance.count({ where: { date: today, status: "LATE" } }),
+    db.leaveRequest.count({ where: { status: "APPROVED", fromDate: { lte: today }, toDate: { gte: today } } }),
+    approvalsFor(me, "PENDING"),
+    db.user.findMany({ where: { active: true, joinDate: { gte: new Date(addDays(today, -30) + "T00:00:00Z") } }, orderBy: { joinDate: "desc" }, take: 5 }),
+    db.exitRequest.findMany({ where: { status: "APPROVED" }, include: { user: true }, orderBy: { approvedLwd: "asc" }, take: 5 }),
+    db.department.findMany({ include: { _count: { select: { users: { where: { active: true } } } } }, orderBy: { name: "asc" } }),
   ]);
-  const working = s.workingDays.split(",").map(Number).includes(weekday(today)) && !holiday;
-  const inIds = new Set(att.map((a) => a.userId)), leaveIds = new Set(leave.map((l) => l.userId));
-  const notIn = working ? users.filter((u) => !inIds.has(u.id) && !leaveIds.has(u.id)) : [];
-  const late = att.filter((a) => a.status === "LATE").length;
-
+  const byKind = Object.entries(pending.reduce<Record<string, number>>((a, p) => ({ ...a, [p.kind]: (a[p.kind] ?? 0) + 1 }), {}));
+  const max = Math.max(1, ...depts.map((d) => d._count.users));
   return (
-    <div className="space-y-6">
-      <PageHeader title="Organisation dashboard" subtitle={`${fmtDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}${holiday ? ` · Holiday: ${holiday.name}` : !working ? " · Weekly off" : ""}`}
-        actions={<Link href="/admin/attendance" className="btn-ghost">Full attendance log</Link>} />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Stat label="Employees" value={users.length} icon={<Users size={20} />} />
-        <Stat label="Checked in" value={att.length} hint={`${users.length ? Math.round((att.length / users.length) * 100) : 0}% of team`} accent="green" icon={<UserCheck size={20} />} />
-        <Stat label="Late" value={late} hint={`after ${s.shiftStart} + ${s.graceMinutes}m`} accent="sun" icon={<Clock size={20} />} />
-        <Stat label="On leave" value={leave.length} accent="blue" icon={<CalendarDays size={20} />} />
-        <Stat label="Not in yet" value={notIn.length} accent="red" icon={<UserX size={20} />} />
+    <div className="space-y-5">
+      <div><h1 className="text-2xl font-bold">HR Admin</h1><p className="text-sm text-muted">{fmtDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p></div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Active employees" value={active} icon={<Users size={20} />} />
+        <Stat label="Checked in today" value={`${inToday}/${active}`} hint={`${late} late`} accent="green" icon={<Clock size={20} />} />
+        <Stat label="On leave today" value={onLeave} accent="sun" icon={<CalendarCheck2 size={20} />} />
+        <Stat label="Pending approvals" value={pending.length} accent="red" icon={<LogOut size={20} />} />
       </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2" title="Live check-ins" pad={false}>
-          <div className="overflow-x-auto">
-            <table className="table">
-              <thead><tr><th>Employee</th><th>In</th><th>Out</th><th>Location</th><th>Status</th></tr></thead>
-              <tbody>
-                {att.map((a) => (
-                  <tr key={a.id}>
-                    <td><div className="flex items-center gap-3"><SelfieThumb k={a.checkInSelfie} size={38} /><div><div className="font-medium">{a.user.name}</div><div className="text-xs text-muted">{a.user.designation}</div></div></div></td>
-                    <td className="whitespace-nowrap">{fmtTime(a.checkInAt)}</td>
-                    <td className="whitespace-nowrap">{fmtTime(a.checkOutAt)}</td>
-                    <td>
-                      <a href={mapsLink(a.checkInLat, a.checkInLng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold hover:underline">
-                        <MapPin size={13} className="text-brand-500" />
-                        <span className="text-brand-600">View on map</span>
-                      </a>
-                    </td>
-                    <td><Status s={a.status} /></td>
-                  </tr>
-                ))}
-                {att.length === 0 && <tr><td colSpan={5} className="py-10 text-center text-muted">No check-ins yet today.</td></tr>}
-              </tbody>
-            </table>
-          </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card title="Pending approvals" action={<Link href="/home/approvals" className="text-xs font-semibold text-brand-600">Open</Link>}>
+          {byKind.length === 0 ? <p className="text-sm text-muted">All caught up.</p> : <ul className="space-y-2 text-sm">{byKind.map(([k, n]) => <li key={k} className="flex justify-between"><span>{kindLabel(k as never)}</span><b>{n}</b></li>)}</ul>}
         </Card>
-        <Card title="Not checked in" pad={false}>
-          <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
-            {notIn.map((u) => (
-              <li key={u.id} className="flex items-center gap-3 px-5 py-3">
-                <Avatar name={u.name} size={32} />
-                <div className="flex-1 text-sm"><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.department?.name ?? u.designation}</div></div>
-                <Badge tone="red">Absent</Badge>
-              </li>
-            ))}
-            {notIn.length === 0 && <li className="px-5 py-8 text-center text-sm text-muted">{working ? "Everyone is accounted for." : "Not a working day."}</li>}
-          </ul>
+        <Card title="New joiners (30 days)" action={<Link href="/admin/employees?new=1" className="text-xs font-semibold text-brand-600"><UserPlus size={14} className="inline" /> Add</Link>} pad={false}>
+          {joiners.length === 0 ? <p className="p-5 text-sm text-muted">None.</p> : <ul className="divide-y divide-line">{joiners.map((u) => <li key={u.id} className="flex items-center gap-3 px-5 py-2.5"><Avatar name={u.name} photo={u.photo} size={28} /><span className="flex-1 text-sm">{u.name}</span><span className="text-xs text-muted">{fmtDate(dateKey(u.joinDate), { day: "numeric", month: "short" })}</span></li>)}</ul>}
+        </Card>
+        <Card title="Upcoming exits" action={<Link href="/admin/offboarding" className="text-xs font-semibold text-brand-600">Manage</Link>} pad={false}>
+          {exits.length === 0 ? <p className="p-5 text-sm text-muted">None.</p> : <ul className="divide-y divide-line">{exits.map((e) => <li key={e.id} className="flex items-center gap-3 px-5 py-2.5"><Avatar name={e.user.name} photo={e.user.photo} size={28} /><span className="flex-1 text-sm">{e.user.name}</span><span className="text-xs text-muted">{e.approvedLwd ? fmtDate(e.approvedLwd, { day: "numeric", month: "short" }) : "—"}</span></li>)}</ul>}
         </Card>
       </div>
-      <Card title={`Pending leave approvals (${items.length})`} pad={false}><Approvals items={items} /></Card>
+      <Card title="Headcount by department">
+        <div className="space-y-2">{depts.map((d) => <div key={d.id} className="grid grid-cols-[160px_1fr_40px] items-center gap-3 text-sm"><span className="truncate">{d.name}</span><div className="h-2 rounded-full bg-line"><div className="h-full rounded-full bg-brand-500" style={{ width: `${(d._count.users / max) * 100}%` }} /></div><b className="text-right">{d._count.users}</b></div>)}</div>
+      </Card>
     </div>
   );
 }

@@ -25,7 +25,7 @@ export default function LoginPage() {
           <h1 className="font-display text-4xl font-bold leading-tight">
             Your workday, <span className="text-sun-400">verified</span> and <span className="text-brand-300">planned</span>.
           </h1>
-          <p className="mt-4 text-white/60">Attendance, timesheets and leave for the Zeralytics team, all in one place.</p>
+          <p className="mt-4 text-white/60">Attendance, leave, time tracking and HR services for the Zeralytics team, all in one place.</p>
           <div className="mt-10 grid grid-cols-2 gap-4">
             {features.map((f) => (
               <div key={f.t} className="rounded-2xl border border-white/10 bg-white/5 p-4">

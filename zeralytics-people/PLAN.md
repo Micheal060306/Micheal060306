@@ -8,17 +8,26 @@ An HRMS for the Zeralytics team, modelled on the module set of Zoho People, with
 
 ---
 
-## 1. What is built (v1, in this folder)
+## 1. What is built (v2, rebuilt to match the Zoho People spec)
 
-| Area | Employee panel | Admin / HR panel |
+Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendance, Time Tracker, Files, HR Letters, More → Tasks and Offboarding, Reports, HR Admin), two levels of tabs, a **Quick Actions** menu, global search and a notification bell.
+
+| Module | What employees get | What managers and HR get |
 |---|---|---|
-| **Attendance** | 3-step check-in: location → selfie → plan day. Check-out: location → selfie → close tasks. Monthly calendar, daily log with selfies. | Live check-ins with selfie and map link. Daily log for every employee (absent and on-leave included). CSV export per month. |
-| **Location** | Location captured and shown for reference (map link, approx. distance from office) | Map link and coordinates on every check-in and check-out; office locations used only to show distance |
-| **Timesheets** | Day plan created at check-in (slots or free text such as `10:00-11:30 Client call`); add, edit and delete entries; 7-day project split | All employees' plans and completion per day, with employee filter |
-| **Leave** | Balances, apply (full or half day, skips holidays and weekly-offs), cancel, quarterly credit history | Approve or reject with remark, leave types (credit per quarter, max balance, carry forward, paid/unpaid), run quarter credit manually |
-| **Quarterly leave** | Balances grow at the start of each quarter, automatically | Automatic and idempotent, so nobody is credited twice. Default policy: CL 3/qtr, SL 2/qtr, EL 3/qtr (cap 30, carries forward), LOP unpaid |
-| **Team** | Managers get "Team & approvals" for their direct reports | — |
-| **Org** | Profile, announcements, holidays, who's on leave | Employees (roles, manager, department, office), departments, projects, holidays, announcements, shift and grace time, half-day rule, working days |
+| **Home → My Space** | Overview with check-in card (live timer, selfie + location + day plan), reporting manager, department members, week schedule, today's plan, activities and feeds. Customisable dashboard widgets (birthdays, new hires, leave, announcements, quick links). Calendar. Profile with photo upload and editable personal details. | — |
+| **Home → Team** | Team Space (department wall with @mentions, likes and comments, availability, location diversity, recent check-ins, anniversaries, new hires). Members (department / peers). | **Approvals**: one inbox for leave, comp-off, regularization, hourly permission, timesheets, HR letters and resignations, with comments. |
+| **Home → Organization** | Overview and org wall, announcements (with acknowledgement), policies (with acknowledgement), employee tree, department directory, birthday folks. | Post announcements, upload policies, see who has acknowledged. |
+| **Leave Tracker** | Summary by year, apply (full day / first half / second half), leave requests with filters, compensatory-off requests from holiday/weekend attendance, team leave week view, holidays (holiday vs restricted, per location). | Leave types, quarterly credits (automatic, idempotent, can be run manually), holiday management. |
+| **Attendance** | Weekly timeline against the shift band, monthly calendar, expected vs worked hours with running balance, regularization, hourly permission (monthly limit). | Team attendance board (In / Checked out / On leave / Yet to check-in), daily attendance log with selfies and location links. |
+| **Time Tracker** | Time logs with a live timer or manual entry, billable flag, projects and jobs; submit timesheets for approval; job schedule. | Projects and jobs with budgets, rates and assignees. |
+| **Files** | Organization files (folders) and department files. | Upload, scope to a department, require acknowledgement. |
+| **HR Letters** | Request Address Proof, Bonafide or Experience letters; download the approved letter as PDF. | Approve requests; edit the letter templates (merge fields). |
+| **Tasks** | My tasks, tasks I assigned, checklists. | Checklists that auto-assign to new joiners (onboarding). |
+| **Offboarding** | Submit a resignation and follow progress (review → last working day → clearance → relieved). | Clearance checklist, exit interview, reconsider (retain), complete (deactivates sign-in). |
+| **Reports** | Own data. Managers see their reports. | All-org reports: attendance log, regularization, permission, leave requests, leave balance, time logs, headcount, exits. Every report exports to CSV. |
+| **HR Admin** | — | Dashboard, employees (roles incl. super admin, location, shift, type, DOB), attendance log, leave settings, offboarding, settings (organization, shifts, locations, departments with heads and parents, letter templates) and the audit log. |
+
+**Rules built in:** shifts with grace time and a half-day threshold; Saturday can be a working day, a **0.5 weekend** (default), off, or 2nd and 4th off; Sunday off. Leave counts skip holidays and weekly offs, and a half Saturday counts 0.5. Comp-off is credited on approval and lapses on its expiry date. Location is captured for reference only: nothing is blocked or flagged.
 
 **Stack:** Next.js 15 (App Router, server actions), TypeScript, Prisma, Tailwind CSS v4. It uses SQLite locally; for production, change one line to PostgreSQL. Brand colours and fonts come from zeralytics.in: yellow `#FFC93C`, purple `#8B3DFF` and `#C9A6FF`, near-black `#07050D`, Sora and Plus Jakarta Sans.
 
@@ -58,17 +67,16 @@ An HRMS for the Zeralytics team, modelled on the module set of Zoho People, with
 
 | Phase | Modules |
 |---|---|
-| **Phase 1 (done)** | Core HR records, attendance (selfie + geo + timesheet), timesheets, leave with quarterly accrual, approvals, holidays, admin settings |
-| **Phase 2** | Attendance regularisation requests (forgot to check out), comp-off, shift rosters and multiple shifts, auto-absent job, notifications (email/WhatsApp), profile photos and face match, map view, PWA install |
-| **Phase 3** | Onboarding checklists, document management (offer letter, ID proofs, with expiry reminders), employee self-service edits with approval, org chart, bulk employee import (CSV) |
-| **Phase 4** | Performance (goals/KRAs, appraisal cycles, 360° feedback), training/LMS, exit/offboarding, expense claims, HR helpdesk / case management |
+| **Done** | Everything in section 1: core HR, selfie attendance, day plan, time tracker and timesheets, leave with quarterly accrual and comp-off, regularization, hourly permission, shifts, approvals inbox, walls, files and policies, HR letters, tasks and checklists, offboarding, reports with CSV, audit log |
+| **Next** | Email/WhatsApp notifications, auto-absent and check-out reminder jobs, face match on selfies, map view, PWA install, bulk employee import (CSV), document expiry reminders |
+| **Later** | Performance (goals/KRAs, appraisal cycles, 360° feedback), training/LMS, expense claims, HR helpdesk / case management |
 | **Phase 5** | Analytics dashboards (attendance trends, productivity by project, leave liability), payroll integration, native mobile app |
 
 ---
 
 ## 4. What I need from you
-1. **Office pin (optional):** used only to show the approximate distance on check-ins. The seed uses a placeholder Chennai location.
-2. **Working days:** are Saturdays working days? (Seeded as Mon–Sat; change it in Settings.)
+1. **Locations (optional pin):** add each office in HR Admin → Settings → Locations. A pin only shows the approximate distance on check-ins.
+2. **Saturday rule:** the General shift uses a 0.5 weekend on Saturday (from your Zoho view). Change it in HR Admin → Settings → Shifts if needed.
 3. **Leave policy:** confirm the quarterly numbers per leave type, carry-forward rules and caps.
 4. **Holiday list** for the year (Tamil Nadu holidays are pre-filled; verify the dates).
 5. **Employee list:** name, email, employee ID, designation, department and manager, for bulk import.

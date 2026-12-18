@@ -1,33 +1,72 @@
 import { db } from "./db";
-import { getSettings } from "./settings";
-import { dateKey, eachDay, weekday } from "./time";
+import { dateKey, eachDay, hmToMin } from "./time";
+import { dayWeight, holidaysBetween, shiftFor, shiftMinutes } from "./shift";
 
 export type DayStatus = "PRESENT" | "LATE" | "HALF_DAY" | "ABSENT" | "LEAVE" | "HOLIDAY" | "WEEKOFF" | "UPCOMING";
 
+type U = { id: string; joinDate: Date; shiftId: string | null; locationId: string | null };
+
 /** Resolve each calendar day's status for one employee. */
-export async function monthStatuses(userId: string, from: string, to: string, joinDate: Date) {
-  const s = await getSettings();
-  const working = new Set(s.workingDays.split(",").map(Number));
+export async function dayStatuses(user: U, from: string, to: string) {
+  const shift = await shiftFor(user);
   const today = dateKey();
-  const joined = dateKey(joinDate);
+  const joined = dateKey(user.joinDate);
   const [att, hol, leaves] = await Promise.all([
-    db.attendance.findMany({ where: { userId, date: { gte: from, lte: to } }, orderBy: { date: "asc" } }),
-    db.holiday.findMany({ where: { date: { gte: from, lte: to } } }),
-    db.leaveRequest.findMany({ where: { userId, status: "APPROVED", fromDate: { lte: to }, toDate: { gte: from } }, include: { leaveType: true } }),
+    db.attendance.findMany({ where: { userId: user.id, date: { gte: from, lte: to } }, orderBy: { date: "asc" } }),
+    holidaysBetween(from, to, user.locationId),
+    db.leaveRequest.findMany({ where: { userId: user.id, status: "APPROVED", fromDate: { lte: to }, toDate: { gte: from } }, include: { leaveType: true } }),
   ]);
   const byDate = new Map(att.map((a) => [a.date, a]));
   const holMap = new Map(hol.map((h) => [h.date, h.name]));
   return eachDay(from, to).map((d) => {
-    const a = byDate.get(d);
+    const a = byDate.get(d) ?? null;
     const leave = leaves.find((l) => l.fromDate <= d && l.toDate >= d);
+    const weight = dayWeight(d, shift);
     let status: DayStatus;
     let label = "";
     if (a) status = a.status as DayStatus;
     else if (holMap.has(d)) { status = "HOLIDAY"; label = holMap.get(d)!; }
-    else if (!working.has(weekday(d))) status = "WEEKOFF";
-    else if (leave) { status = "LEAVE"; label = leave.leaveType.name; }
+    else if (weight === 0) status = "WEEKOFF";
+    else if (leave) { status = "LEAVE"; label = leave.leaveType.name + (leave.session !== "FULL" ? " (½)" : ""); }
     else if (d >= today || d < joined) status = "UPCOMING";
     else status = "ABSENT";
-    return { date: d, status, label, att: a ?? null };
+    if (weight === 0.5 && status !== "HOLIDAY") label = label || "0.5 Weekend";
+    return { date: d, status, label, weight, att: a };
   });
 }
+
+/** Monthly expected vs worked hours with running balance from January. */
+export async function hoursBalance(user: U, year: number) {
+  const shift = await shiftFor(user);
+  const full = shiftMinutes(shift);
+  const today = dateKey();
+  const joined = dateKey(user.joinDate);
+  const rows = [];
+  let carry = 0;
+  for (let m = 1; m <= 12; m++) {
+    const from = `${year}-${String(m).padStart(2, "0")}-01`;
+    if (from > today) break;
+    const last = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    let to = `${year}-${String(m).padStart(2, "0")}-${last}`;
+    if (to > today) to = today;
+    const [days, perms] = await Promise.all([
+      dayStatuses(user, from, to),
+      db.hourlyPermission.findMany({ where: { userId: user.id, status: "APPROVED", date: { gte: from, lte: to } } }),
+    ]);
+    let expected = 0, worked = 0, leave = 0;
+    for (const d of days) {
+      if (d.date < joined) continue;
+      if (!["HOLIDAY", "WEEKOFF"].includes(d.status)) expected += Math.round(d.weight * full);
+      worked += d.att?.workMinutes ?? 0;
+      if (d.status === "LEAVE") leave += Math.round((d.label.includes("½") ? 0.5 : d.weight) * full);
+    }
+    const permission = perms.reduce((a, p) => a + p.minutes, 0);
+    const payable = worked + leave + permission;
+    const balance = carry + payable - expected;
+    rows.push({ from, to, previous: carry, expected, worked, leave, permission, payable, balance });
+    carry = balance;
+  }
+  return rows;
+}
+
+export const minutesBetween = (a: string, b: string) => hmToMin(b) - hmToMin(a);

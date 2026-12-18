@@ -6,7 +6,7 @@ import { checkIn, checkOut, type PlanRow } from "@/app/actions/attendance";
 import { distanceM } from "@/lib/geo";
 import { cx } from "./ui";
 
-type Office = { name: string; lat: number; lng: number } | null;
+type Office = { name: string; lat: number | null; lng: number | null } | null;
 type Project = { id: string; name: string; color: string };
 type Entry = { id: string; startTime: string; endTime: string; task: string; project: string | null; status: string; remark: string };
 type Loc = { lat: number; lng: number; accuracy: number };
@@ -72,9 +72,10 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
   const [manual, setManual] = useState("");
   const [updates, setUpdates] = useState(() => entries.map((e) => ({ id: e.id, status: e.status === "PLANNED" ? "DONE" : e.status, remark: e.remark })));
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
-  const distance = useMemo(() => (loc && office ? Math.round(distanceM(loc.lat, loc.lng, office.lat, office.lng)) : null), [loc, office]);
+  const distance = useMemo(() => (loc && office?.lat != null && office.lng != null ? Math.round(distanceM(loc.lat, loc.lng, office.lat!, office.lng!)) : null), [loc, office]);
 
   const locate = useCallback(async () => {
     setLocBusy(true); setLocErr("");
@@ -88,7 +89,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
   async function submit() {
     if (!loc || !selfie) return;
     setBusy(true); setError("");
-    const res = mode === "in" ? await checkIn({ selfie, loc, plan }) : await checkOut({ selfie, loc, updates });
+    const res = mode === "in" ? await checkIn({ selfie, loc, plan }) : await checkOut({ selfie, loc, note, updates });
     setBusy(false);
     if ("error" in res && res.error) { setError(res.error); return; }
     router.refresh();
@@ -193,6 +194,8 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
 
           {step === 2 && mode === "out" && (
             <div className="space-y-3">
+              <label className="block"><span className="label">Notes for check-out (optional)</span>
+                <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="input" placeholder="Anything HR or your manager should know about today" /></label>
               <p className="text-sm text-muted">Mark how each planned task went before you leave.</p>
               {entries.length === 0 && <div className="rounded-xl bg-canvas p-4 text-sm text-muted">No tasks planned today.</div>}
               {entries.map((e, i) => (

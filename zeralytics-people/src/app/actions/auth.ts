@@ -16,7 +16,7 @@ export async function login(_: Result, fd: FormData): Promise<Result> {
   jar.set(COOKIE, await signSession(user.id), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
   });
-  redirect(user.role === "ADMIN" ? "/admin" : "/home");
+  redirect("/home");
 }
 
 export async function logout() {

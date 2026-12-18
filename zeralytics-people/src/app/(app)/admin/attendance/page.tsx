@@ -1,80 +1,48 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, MapPin } from "lucide-react";
+import { Download, MapPin } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { addDays, dateKey, fmtDate, fmtDuration, fmtTime } from "@/lib/time";
 import { mapsLink } from "@/lib/geo";
-import { Avatar, Badge, Card, PageHeader, Status } from "@/components/ui";
+import { dateKey, fmtDate, fmtDuration, fmtTime } from "@/lib/time";
 import { SelfieThumb } from "@/components/selfie-thumb";
+import { Avatar, Card, PageHeader, Status } from "@/components/ui";
 
-export default async function AdminAttendance({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+export default async function AttendanceLog({ searchParams }: { searchParams: Promise<{ date?: string; dept?: string }> }) {
   await requireAdmin();
   const sp = await searchParams;
-  const today = dateKey();
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today;
-  const [users, leaves] = await Promise.all([
-    db.user.findMany({
-      where: { active: true },
-      include: { attendance: { where: { date }, include: { timesheet: true } }, office: true, department: true },
-      orderBy: { name: "asc" },
-    }),
-    db.leaveRequest.findMany({ where: { status: "APPROVED", fromDate: { lte: date }, toDate: { gte: date } }, include: { leaveType: true } }),
+  const date = sp.date ?? dateKey();
+  const [users, depts] = await Promise.all([
+    db.user.findMany({ where: { active: true, ...(sp.dept ? { departmentId: sp.dept } : {}) }, include: { attendance: { where: { date } }, department: true }, orderBy: { name: "asc" } }),
+    db.department.findMany({ orderBy: { name: "asc" } }),
   ]);
-  const leaveBy = new Map(leaves.map((l) => [l.userId, l.leaveType.name]));
-
+  const present = users.filter((u) => u.attendance[0]).length;
   return (
     <div>
-      <PageHeader title="Attendance log" subtitle="Selfie and location for every check-in and check-out."
-        actions={
-          <>
-            <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1">
-              <Link href={`?date=${addDays(date, -1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Previous day"><ChevronLeft size={16} /></Link>
-              <span className="min-w-40 text-center text-sm font-semibold">{fmtDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
-              <Link href={`?date=${addDays(date, 1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Next day"><ChevronRight size={16} /></Link>
-            </div>
-            <a href={`/api/export/attendance?month=${date.slice(0, 7)}`} className="btn-ghost"><Download size={16} /> Export month (CSV)</a>
-          </>
-        } />
+      <PageHeader title="Attendance Log" subtitle={`${fmtDate(date, { weekday: "long", day: "numeric", month: "long" })} · ${present}/${users.length} checked in. Location is recorded for reference only.`}
+        actions={<Link href={`/reports/attendance?from=${date.slice(0, 7)}-01&to=${date}`} className="btn-ghost"><Download size={15} />Monthly report</Link>} />
+      <form className="card mb-4 flex flex-wrap items-end gap-3 p-4">
+        <label><span className="label">Date</span><input type="date" name="date" defaultValue={date} className="input" /></label>
+        <label><span className="label">Department</span><select name="dept" defaultValue={sp.dept ?? ""} className="input w-48"><option value="">All</option>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <button className="btn-primary">View</button>
+      </form>
       <Card pad={false}>
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th>Employee</th><th>Check in</th><th>Check out</th><th>Worked</th><th>In location</th><th>Out location</th><th>Plan</th><th>Status</th></tr></thead>
-            <tbody>
-              {users.map((u) => {
-                const a = u.attendance[0];
-                const done = a?.timesheet.filter((t) => t.status === "DONE").length ?? 0;
-                return (
-                  <tr key={u.id}>
-                    <td><div className="flex items-center gap-3"><Avatar name={u.name} size={32} /><div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.empCode} · {u.department?.name ?? "—"}</div></div></div></td>
-                    {a ? (
-                      <>
-                        <td><div className="flex items-center gap-2"><SelfieThumb k={a.checkInSelfie} size={36} /><span className="whitespace-nowrap">{fmtTime(a.checkInAt)}</span></div></td>
-                        <td><div className="flex items-center gap-2">{a.checkOutSelfie && <SelfieThumb k={a.checkOutSelfie} size={36} />}<span className="whitespace-nowrap">{fmtTime(a.checkOutAt)}</span></div></td>
-                        <td>{a.checkOutAt ? fmtDuration(a.workMinutes) : <Badge tone="blue">Working</Badge>}</td>
-                        <td><Loc lat={a.checkInLat} lng={a.checkInLng} d={a.checkInDistanceM} acc={a.checkInAccuracy} /></td>
-                        <td>{a.checkOutLat != null ? <Loc lat={a.checkOutLat} lng={a.checkOutLng!} d={a.checkOutDistanceM} acc={a.checkOutAccuracy ?? 0} /> : "—"}</td>
-                        <td><Link href={`/admin/timesheets?date=${date}&user=${u.id}`} className="text-xs font-semibold text-brand-500 hover:underline">{done}/{a.timesheet.length} done</Link></td>
-                        <td><Status s={a.status} /></td>
-                      </>
-                    ) : (
-                      <><td colSpan={6} className="text-muted">{leaveBy.has(u.id) ? `On leave · ${leaveBy.get(u.id)}` : date > today ? "—" : "No check-in"}</td><td>{leaveBy.has(u.id) ? <Status s="LEAVE" /> : date <= today ? <Status s="ABSENT" /> : null}</td></>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <div className="overflow-x-auto"><table className="table"><thead><tr><th>Employee</th><th>Check-in</th><th>Check-out</th><th>Hours</th><th>Source</th><th>Note</th><th>Status</th></tr></thead><tbody>
+          {users.map((u) => {
+            const a = u.attendance[0];
+            return (
+              <tr key={u.id}>
+                <td><div className="flex items-center gap-3"><Avatar name={u.name} photo={u.photo} size={30} /><div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.empCode} · {u.department?.name ?? "—"}</div></div></div></td>
+                <td>{a ? <div className="flex items-center gap-2">{a.checkInSelfie && <SelfieThumb k={a.checkInSelfie} size={28} />}{fmtTime(a.checkInAt)}{a.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={13} /></a>}</div> : "—"}</td>
+                <td>{a?.checkOutAt ? <div className="flex items-center gap-2">{a.checkOutSelfie && <SelfieThumb k={a.checkOutSelfie} size={28} />}{fmtTime(a.checkOutAt)}{a.checkOutLat != null && <a href={mapsLink(a.checkOutLat, a.checkOutLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-out location"><MapPin size={13} /></a>}</div> : "—"}</td>
+                <td>{a?.checkOutAt ? fmtDuration(a.workMinutes) : "—"}</td>
+                <td className="text-xs text-muted">{a?.source.toLowerCase() ?? ""}</td>
+                <td className="max-w-48 truncate text-xs text-muted">{a?.checkOutNote}</td>
+                <td>{a ? <Status s={a.status} /> : <span className="text-xs text-muted">Not checked in</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody></table></div>
       </Card>
     </div>
-  );
-}
-
-function Loc({ lat, lng, d, acc }: { lat: number; lng: number; d: number | null; acc: number }) {
-  return (
-    <a href={mapsLink(lat, lng)} target="_blank" rel="noreferrer" className="group inline-flex flex-col text-xs">
-      <span className="inline-flex items-center gap-1 font-semibold text-brand-500"><MapPin size={12} />View on map</span>
-      <span className="text-muted group-hover:underline">{lat.toFixed(4)}, {lng.toFixed(4)}{d != null && ` · ${d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${d} m`} from office`}</span>
-    </a>
   );
 }

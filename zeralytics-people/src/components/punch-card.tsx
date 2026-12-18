@@ -1,57 +1,64 @@
 "use client";
 import { useEffect, useState, type ComponentProps } from "react";
-import { Fingerprint, LogOut, MapPin, CheckCircle2 } from "lucide-react";
+import { Fingerprint, LogOut, CheckCircle2, MapPin } from "lucide-react";
 import { PunchFlow } from "./punch-flow";
-import { cx } from "./ui";
+import { Avatar, cx } from "./ui";
 
 type FlowProps = Omit<ComponentProps<typeof PunchFlow>, "mode" | "onClose">;
+const pad = (n: number) => String(n).padStart(2, "0");
 
-export function PunchCard({ state, checkInLabel, checkOutLabel, mapUrl, flow, onLeave, holiday }: {
-  state: "none" | "in" | "out"; checkInLabel?: string; checkOutLabel?: string; mapUrl?: string;
-  flow: FlowProps; onLeave?: string | null; holiday?: string | null;
+/** Profile card with live status, running timer since check-in and the Check-in / Check-out button. */
+export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow }: {
+  user: { name: string; empCode: string; designation: string; photo: string | null };
+  state: "none" | "in" | "out"; checkInAt?: string; checkOutLabel?: string; mapUrl?: string; flow: FlowProps;
 }) {
-  const [now, setNow] = useState<Date | null>(null);
+  const [now, setNow] = useState<number | null>(null);
   const [open, setOpen] = useState<null | "in" | "out">(null);
-  useEffect(() => { setNow(new Date()); const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
-  const time = now ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(now) : "--:--:--";
-  const day = now ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" }).format(now) : "";
+  useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const secs = state === "in" && checkInAt && now ? Math.max(0, Math.floor((now - new Date(checkInAt).getTime()) / 1000)) : 0;
+  const timer = `${pad(Math.floor(secs / 3600))}:${pad(Math.floor(secs / 60) % 60)}:${pad(secs % 60)}`;
+  const inLabel = checkInAt ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(checkInAt)) : "";
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-night p-6 text-white shadow-pop sm:p-7">
-      <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand-500/40 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-sun-400/15 blur-3xl" />
-      <div className="relative flex flex-wrap items-center justify-between gap-6">
-        <div>
-          <div className="text-sm text-white/60">{day}</div>
-          <div className="mt-1 font-display text-4xl font-bold tabular-nums sm:text-5xl">{time}</div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            {state === "none" && !onLeave && !holiday && <span className="text-white/70">You haven&apos;t checked in yet. Shift {flow.shift.start} – {flow.shift.end}</span>}
-            {onLeave && state === "none" && <span className="rounded-full bg-brand-500/30 px-3 py-1 text-brand-100">On {onLeave} today</span>}
-            {holiday && state === "none" && <span className="rounded-full bg-sun-400/20 px-3 py-1 text-sun-300">Holiday · {holiday}</span>}
-            {state !== "none" && (
-              <>
-                <span className="rounded-full bg-white/10 px-3 py-1">In · {checkInLabel}</span>
-                {state === "out" && <span className="rounded-full bg-white/10 px-3 py-1">Out · {checkOutLabel}</span>}
-                {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 hover:bg-white/20"><MapPin size={13} /> Location</a>}
-              </>
-            )}
-          </div>
+    <div className="card overflow-hidden">
+      <div className="relative h-24 bg-night">
+        <div className="absolute inset-0 bg-[radial-gradient(90%_120%_at_10%_0%,rgba(139,61,255,0.7),transparent_60%),radial-gradient(60%_100%_at_100%_100%,rgba(255,201,60,0.35),transparent_60%)]" />
+      </div>
+      <div className="relative z-10 -mt-12 flex flex-col items-center px-5 pb-5 text-center">
+        <div className="rounded-full bg-white p-1 shadow-card"><Avatar name={user.name} photo={user.photo} size={88} /></div>
+        <div className="mt-3 text-xs font-semibold text-muted">{user.empCode}</div>
+        <div className="font-display text-lg font-bold">{user.name}</div>
+        <div className="text-sm text-muted">{user.designation}</div>
+        <div className={cx("mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold",
+          state === "in" ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600")}>
+          <span className={cx("h-2 w-2 rounded-full", state === "in" ? "bg-emerald-500" : "bg-gray-400")} />{state === "in" ? "In" : "Out"}
         </div>
-        {state === "none" && (
-          <button onClick={() => setOpen("in")} className="pulse-ring flex items-center gap-3 rounded-2xl bg-sun-400 px-7 py-4 font-display text-lg font-bold text-ink transition hover:bg-sun-300">
-            <Fingerprint size={24} /> Check in
-          </button>
-        )}
-        {state === "in" && (
-          <button onClick={() => setOpen("out")} className="flex items-center gap-3 rounded-2xl bg-white px-7 py-4 font-display text-lg font-bold text-ink transition hover:bg-brand-50">
-            <LogOut size={22} /> Check out
-          </button>
-        )}
-        {state === "out" && (
-          <div className="flex items-center gap-2 rounded-2xl bg-emerald-400/15 px-5 py-3 font-semibold text-emerald-300"><CheckCircle2 size={20} /> Day complete</div>
-        )}
+        <div className="mt-3 font-display text-3xl font-bold tabular-nums tracking-tight">{state === "in" ? timer : state === "out" ? "Day done" : "00:00:00"}</div>
+        {state !== "none" && <div className="mt-1 text-xs text-muted">In {inLabel}{state === "out" && ` · Out ${checkOutLabel}`}</div>}
+        {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-500 hover:underline"><MapPin size={12} /> Check-in location</a>}
+        <div className="mt-4 w-full">
+          {state === "none" && <button onClick={() => setOpen("in")} className="pulse-ring flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-semibold text-white hover:bg-emerald-600"><Fingerprint size={18} /> Check-in</button>}
+          {state === "in" && <button onClick={() => setOpen("out")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600"><LogOut size={18} /> Check-out</button>}
+          {state === "out" && <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 py-3 text-sm font-semibold text-emerald-700"><CheckCircle2 size={18} /> Checked out</div>}
+        </div>
       </div>
       {open && <PunchFlow mode={open} onClose={() => setOpen(null)} {...flow} />}
     </div>
   );
+}
+
+/** "Your shift ends in HH:MM Hrs" ticker */
+export function ShiftCountdown({ shiftEnd, checkedIn }: { shiftEnd: string; checkedIn: boolean }) {
+  const [txt, setTxt] = useState("");
+  useEffect(() => {
+    const tick = () => {
+      const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).split(":").map(Number);
+      const [h, m] = shiftEnd.split(":").map(Number);
+      const left = h * 60 + m - (p[0] * 60 + p[1]);
+      setTxt(left > 0 ? `${pad(Math.floor(left / 60))}:${pad(left % 60)} Hrs` : "");
+    };
+    tick(); const t = setInterval(tick, 30000); return () => clearInterval(t);
+  }, [shiftEnd]);
+  if (!checkedIn || !txt) return null;
+  return <span>Your shift ends in <b className="text-ink">{txt}</b></span>;
 }

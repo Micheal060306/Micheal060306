@@ -1,97 +1,80 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { monthStatuses } from "@/lib/attendance";
-import { dateKey, fmtDate, fmtDuration, fmtTime } from "@/lib/time";
+import { dayStatuses } from "@/lib/attendance";
 import { mapsLink } from "@/lib/geo";
-import { Card, PageHeader, Stat, Status, cx } from "@/components/ui";
+import { shiftFor, shiftMinutes } from "@/lib/shift";
+import { addDays, dateKey, fmtDate, fmtDuration, fmtTime, hmToMin, minutesOfDay, weekday } from "@/lib/time";
 import { SelfieThumb } from "@/components/selfie-thumb";
+import { Card, PageHeader, Status, cx } from "@/components/ui";
 
-const dayColors: Record<string, string> = {
-  PRESENT: "bg-emerald-50 text-emerald-700 ring-emerald-200", LATE: "bg-sun-100 text-amber-800 ring-sun-300",
-  HALF_DAY: "bg-sky-50 text-sky-700 ring-sky-200", ABSENT: "bg-red-50 text-red-600 ring-red-200",
-  LEAVE: "bg-brand-50 text-brand-600 ring-brand-200", HOLIDAY: "bg-gray-100 text-gray-600 ring-gray-200",
-  WEEKOFF: "bg-canvas text-muted ring-line", UPCOMING: "bg-white text-muted ring-line",
-};
+const AXIS_START = 9 * 60, AXIS_END = 20 * 60; // 9 AM – 8 PM
+const pct = (m: number) => `${Math.max(0, Math.min(100, ((m - AXIS_START) / (AXIS_END - AXIS_START)) * 100))}%`;
+const mins = (d: Date) => minutesOfDay(d);
 
-function monthRange(m: string) {
-  const [y, mo] = m.split("-").map(Number);
-  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  return { from: `${m}-01`, to: `${m}-${String(last).padStart(2, "0")}` };
-}
-function shift(m: string, n: number) {
-  const [y, mo] = m.split("-").map(Number);
-  const d = new Date(Date.UTC(y, mo - 1 + n, 1));
-  return d.toISOString().slice(0, 7);
-}
-
-export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const user = await requireUser();
-  const sp = await searchParams;
-  const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : dateKey().slice(0, 7);
-  const { from, to } = monthRange(month);
-  const days = await monthStatuses(user.id, from, to, user.joinDate);
-  const count = (s: string) => days.filter((d) => d.status === s).length;
-  const minutes = days.reduce((a, d) => a + (d.att?.workMinutes ?? 0), 0);
-  const firstDow = new Date(from + "T00:00:00Z").getUTCDay();
+export default async function AttendanceSummary({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+  const me = await requireUser();
+  const today = dateKey();
+  const base = (await searchParams).week ?? today;
+  const start = addDays(base, -((weekday(base) + 6) % 7));
+  const end = addDays(start, 6);
+  const [days, shift] = await Promise.all([dayStatuses(me, start, end), shiftFor(me)]);
+  const worked = days.reduce((a, d) => a + (d.att?.workMinutes ?? 0), 0);
+  const expected = days.filter((d) => !["HOLIDAY", "WEEKOFF"].includes(d.status) && d.date <= today).reduce((a, d) => a + d.weight * shiftMinutes(shift), 0);
+  const present = days.filter((d) => d.att).length;
+  const ticks = Array.from({ length: (AXIS_END - AXIS_START) / 60 + 1 }, (_, i) => AXIS_START + i * 60);
+  const sS = hmToMin(shift.start), sE = hmToMin(shift.end);
 
   return (
-    <div>
-      <PageHeader title="My attendance" subtitle="Every check-in is recorded with a selfie and your location."
-        actions={
-          <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1">
-            <Link href={`?month=${shift(month, -1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Previous month"><ChevronLeft size={16} /></Link>
-            <span className="min-w-32 text-center text-sm font-semibold">{fmtDate(from, { month: "long", year: "numeric" })}</span>
-            <Link href={`?month=${shift(month, 1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Next month"><ChevronRight size={16} /></Link>
-          </div>
-        } />
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Stat label="Present" value={count("PRESENT") + count("LATE") + count("HALF_DAY")} accent="green" />
-        <Stat label="Late" value={count("LATE")} accent="sun" />
-        <Stat label="Absent" value={count("ABSENT")} accent="red" />
-        <Stat label="On leave" value={count("LEAVE")} accent="brand" />
-        <Stat label="Hours" value={fmtDuration(minutes)} accent="blue" />
+    <div className="space-y-5">
+      <PageHeader title="Attendance Summary" subtitle={`${fmtDate(start, { day: "numeric", month: "short" })} – ${fmtDate(end)} · General shift ${shift.start}–${shift.end}`}
+        actions={<div className="flex gap-2"><Link href={`?week=${addDays(start, -7)}`} className="btn-ghost btn-sm">‹ Prev</Link><Link href="?" className="btn-ghost btn-sm">This week</Link><Link href={`?week=${addDays(start, 7)}`} className="btn-ghost btn-sm">Next ›</Link></div>} />
+      <div className="grid gap-4 sm:grid-cols-4">
+        {[["Days present", String(present)], ["Hours worked", fmtDuration(worked)], ["Expected", fmtDuration(Math.round(expected))], ["Balance", `${worked - expected >= 0 ? "+" : "−"}${fmtDuration(Math.abs(Math.round(worked - expected)))}`]].map(([k, v]) => (
+          <div key={k} className="card p-4"><div className="text-xs text-muted">{k}</div><div className="font-display text-xl font-bold">{v}</div></div>
+        ))}
       </div>
-
-      <Card className="mb-6">
-        <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d}>{d}</div>)}
+      <Card pad={false}>
+        <div className="grid grid-cols-[120px_1fr_190px] border-b border-line px-5 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted max-md:hidden">
+          <span>Day</span>
+          <div className="relative h-4">{ticks.map((t) => <span key={t} className="absolute -translate-x-1/2" style={{ left: pct(t) }}>{t % 120 === 0 || t === AXIS_START ? `${((t / 60 + 11) % 12) + 1}${t < 720 ? "AM" : "PM"}` : ""}</span>)}</div>
+          <span className="text-right">Hours</span>
         </div>
-        <div className="mt-2 grid grid-cols-7 gap-2">
-          {Array.from({ length: firstDow }).map((_, i) => <div key={"b" + i} />)}
-          {days.map((d) => (
-            <div key={d.date} className={cx("flex min-h-[72px] flex-col rounded-xl p-2 text-left ring-1 ring-inset", dayColors[d.status])} title={d.label || d.status}>
-              <span className="text-sm font-bold">{Number(d.date.slice(8))}</span>
-              <span className="mt-auto hidden truncate text-[10px] font-semibold sm:block">
-                {d.att ? `${fmtTime(d.att.checkInAt)}` : d.status === "UPCOMING" ? "" : d.label || { ABSENT: "Absent", WEEKOFF: "Off", HOLIDAY: "Holiday", LEAVE: "Leave" }[d.status as string]}
-              </span>
-            </div>
-          ))}
-        </div>
+        <ul className="divide-y divide-line">
+          {days.map((d) => {
+            const a = d.att;
+            const inM = a ? mins(a.checkInAt) : 0;
+            const outM = a ? (a.checkOutAt ? mins(a.checkOutAt) : d.date === today ? minutesOfDay() : inM) : 0;
+            return (
+              <li key={d.date} className={cx("grid items-center gap-3 px-5 py-3 md:grid-cols-[120px_1fr_190px]", d.date === today && "bg-brand-50/40")}>
+                <div><div className="text-sm font-semibold">{fmtDate(d.date, { weekday: "short" })} <span className="text-muted">{d.date.slice(8)}</span></div>
+                  {d.label && <div className="text-[11px] text-muted">{d.label}</div>}</div>
+                <div className="relative h-9 rounded-lg bg-canvas">
+                  <div className="absolute inset-y-0 border-x border-dashed border-brand-200 bg-brand-50/50" style={{ left: pct(sS), width: `calc(${pct(sE)} - ${pct(sS)})` }} />
+                  {a ? (
+                    <>
+                      <div className={cx("absolute top-1/2 h-2.5 -translate-y-1/2 rounded-full", a.status === "LATE" ? "bg-amber-400" : a.status === "HALF_DAY" ? "bg-sky-500" : "bg-emerald-500")} style={{ left: pct(inM), width: `calc(${pct(Math.max(outM, inM + 5))} - ${pct(inM)})` }} />
+                      <span className="absolute -top-0.5 -translate-x-1/2 text-[10px] font-semibold text-ink/70" style={{ left: pct(inM) }}>{fmtTime(a.checkInAt)}</span>
+                      {a.checkOutAt && <span className="absolute -bottom-0.5 -translate-x-1/2 text-[10px] font-semibold text-ink/70" style={{ left: pct(outM) }}>{fmtTime(a.checkOutAt)}</span>}
+                    </>
+                  ) : (
+                    <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-muted">
+                      {d.status === "WEEKOFF" ? "Weekend" : d.status === "HOLIDAY" ? `Holiday · ${d.label}` : d.status === "LEAVE" ? d.label : d.status === "ABSENT" ? <span className="text-red-500">Absent</span> : ""}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  {a?.checkInSelfie && <SelfieThumb k={a.checkInSelfie} size={26} />}
+                  {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={15} /></a>}
+                  <span className="w-20 whitespace-nowrap text-right text-sm font-semibold">{a ? (a.checkOutAt ? fmtDuration(a.workMinutes) : "In") : "—"}</span>
+                  {a && <Status s={a.status} />}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </Card>
-
-      <Card title="Daily log" pad={false}>
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th>Date</th><th>Check in</th><th>Check out</th><th>Hours</th><th>Location</th><th>Status</th></tr></thead>
-            <tbody>
-              {days.filter((d) => d.att).reverse().map(({ date, att }) => (
-                <tr key={date}>
-                  <td className="font-medium">{fmtDate(date, { weekday: "short", day: "numeric", month: "short" })}</td>
-                  <td><div className="flex items-center gap-2"><SelfieThumb k={att!.checkInSelfie} />{fmtTime(att!.checkInAt)}</div></td>
-                  <td><div className="flex items-center gap-2">{att!.checkOutSelfie && <SelfieThumb k={att!.checkOutSelfie} />}{fmtTime(att!.checkOutAt)}</div></td>
-                  <td>{att!.checkOutAt ? fmtDuration(att!.workMinutes) : "—"}</td>
-                  <td>
-                    <a href={mapsLink(att!.checkInLat, att!.checkInLng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-500 hover:underline"><MapPin size={13} />View on map</a>
-                  </td>
-                  <td><Status s={att!.status} /></td>
-                </tr>
-              ))}
-              {!days.some((d) => d.att) && <tr><td colSpan={6} className="py-10 text-center text-muted">No check-ins this month.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <p className="text-xs text-muted">The shaded band is your shift. Location is shown for reference only. Missed a punch? <Link href="/attendance/regularization?new=1" className="text-brand-600 hover:underline">Request regularization</Link>.</p>
     </div>
   );
 }

@@ -1,86 +1,69 @@
+import { Pencil } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { pendingApprovals } from "@/lib/approvals";
-import { dateKey, fmtDate, quarterOf } from "@/lib/time";
-import { Approvals } from "@/components/approvals";
-import { Badge, Card, PageHeader, Status } from "@/components/ui";
-import { LeaveTypeForm, QuarterCreditForm } from "./forms";
+import { dateKey, quarterOf } from "@/lib/time";
+import { runQuarterCredit, upsertLeaveType } from "@/app/actions/admin";
+import { ActionForm, Submit } from "@/components/action-form";
+import { Check, Field, Row } from "@/components/fields";
+import { FormModal } from "@/components/request-bits";
+import { Badge, Card, PageHeader } from "@/components/ui";
 
-export default async function AdminLeave() {
+type T = { id?: string; name?: string; code?: string; color?: string; quarterlyCredit?: number; maxBalance?: number; carryForward?: boolean; paid?: boolean; isCompOff?: boolean; active?: boolean };
+function TypeFields({ t = {} }: { t?: T }) {
+  return (
+    <>
+      {t.id && <input type="hidden" name="id" value={t.id} />}
+      <Row><Field label="Name"><input name="name" className="input" required defaultValue={t.name} /></Field><Field label="Code"><input name="code" className="input uppercase" required maxLength={6} defaultValue={t.code} /></Field></Row>
+      <Row><Field label="Credit per quarter (days)"><input type="number" step="0.5" min="0" name="quarterlyCredit" className="input" defaultValue={t.quarterlyCredit ?? 0} /></Field>
+        <Field label="Max balance (0 = no cap)"><input type="number" step="0.5" min="0" name="maxBalance" className="input" defaultValue={t.maxBalance ?? 0} /></Field></Row>
+      <Field label="Colour"><input type="color" name="color" className="input h-11 p-1" defaultValue={t.color ?? "#8B3DFF"} /></Field>
+      <div className="flex flex-wrap gap-5">
+        <Check name="paid" label="Paid" defaultChecked={t.paid ?? true} />
+        <Check name="carryForward" label="Carry forward to next year" defaultChecked={t.carryForward ?? true} />
+        <Check name="isCompOff" label="Comp-off type (balance from approved comp-off)" defaultChecked={t.isCompOff} />
+        {t.id && <Check name="active" label="Active" defaultChecked={t.active} />}
+      </div>
+    </>
+  );
+}
+
+export default async function LeaveSettings() {
   await requireAdmin();
   const today = dateKey();
-  const year = Number(today.slice(0, 4));
-  const [items, types, recent, credits] = await Promise.all([
-    pendingApprovals({}),
-    db.leaveType.findMany({ orderBy: { name: "asc" } }),
-    db.leaveRequest.findMany({ where: { status: { not: "PENDING" } }, include: { user: true, leaveType: true, approver: true }, orderBy: { createdAt: "desc" }, take: 25 }),
-    db.leaveCredit.groupBy({ by: ["quarter"], where: { year }, _count: true, _sum: { amount: true } }),
+  const year = Number(today.slice(0, 4)), q = quarterOf(today);
+  const [types, credits] = await Promise.all([
+    db.leaveType.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] }),
+    db.leaveCredit.groupBy({ by: ["year", "quarter"], _count: true, _sum: { amount: true }, orderBy: [{ year: "desc" }, { quarter: "desc" }], take: 8 }),
   ]);
-
   return (
-    <div className="space-y-6">
-      <PageHeader title="Leave management" subtitle="Approvals, leave policies and quarterly accrual." />
-      <Card title={`Pending approvals (${items.length})`} pad={false}><Approvals items={items} /></Card>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2" title="Leave types & quarterly policy" pad={false}>
-          <div className="overflow-x-auto">
-            <table className="table">
-              <thead><tr><th>Type</th><th>Credit / quarter</th><th>Per year</th><th>Max balance</th><th>Carry forward</th><th>Paid</th><th></th></tr></thead>
-              <tbody>
-                {types.map((t) => (
-                  <tr key={t.id} className={t.active ? "" : "opacity-50"}>
-                    <td><span className="flex items-center gap-2"><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: t.color }}>{t.code}</span>{t.name}</span></td>
-                    <td className="font-semibold">{t.quarterlyCredit}</td>
-                    <td>{t.quarterlyCredit * 4}</td>
-                    <td>{t.maxBalance || "No cap"}</td>
-                    <td>{t.carryForward ? "Yes" : "No"}</td>
-                    <td>{t.paid ? <Badge tone="green">Paid</Badge> : <Badge>Unpaid</Badge>}</td>
-                    <td><LeaveTypeForm t={t} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="border-t border-line p-5"><LeaveTypeForm t={null} /></div>
+    <div className="space-y-5">
+      <PageHeader title="Leave Settings" subtitle="Leave types and quarterly credits. Credits run automatically at the start of each quarter; you can also run them here."
+        actions={<FormModal label="Add leave type" title="Add leave type" action={upsertLeaveType} submitLabel="Save"><TypeFields /></FormModal>} />
+      <Card pad={false}>
+        <table className="table"><thead><tr><th>Leave type</th><th>Per quarter</th><th>Per year</th><th>Max balance</th><th>Rules</th><th /></tr></thead><tbody>
+          {types.map((t) => (
+            <tr key={t.id} className={t.active ? "" : "opacity-50"}>
+              <td><span className="mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: t.color }}>{t.code}</span>{t.name}</td>
+              <td>{t.isCompOff ? "—" : t.quarterlyCredit}</td><td>{t.isCompOff ? "On approval" : t.quarterlyCredit * 4}</td><td>{t.maxBalance || "No cap"}</td>
+              <td className="space-x-1">{t.paid ? <Badge tone="green">paid</Badge> : <Badge tone="red">unpaid</Badge>}{t.carryForward && <Badge>carry forward</Badge>}{t.isCompOff && <Badge tone="blue">comp-off</Badge>}{!t.active && <Badge tone="gray">inactive</Badge>}</td>
+              <td><FormModal label="" title={`Edit ${t.name}`} action={upsertLeaveType} className="btn-ghost btn-sm" icon={<Pencil size={13} />} submitLabel="Save"><TypeFields t={t} /></FormModal></td>
+            </tr>
+          ))}
+        </tbody></table>
+      </Card>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Card title="Run quarterly credit">
+          <ActionForm action={runQuarterCredit} className="flex flex-wrap items-end gap-3">
+            <label><span className="label">Year</span><input type="number" name="year" defaultValue={year} className="input w-28" /></label>
+            <label><span className="label">Quarter</span><select name="quarter" defaultValue={q} className="input w-28">{[1, 2, 3, 4].map((n) => <option key={n} value={n}>Q{n}</option>)}</select></label>
+            <Submit>Credit now</Submit>
+          </ActionForm>
+          <p className="mt-3 text-xs text-muted">Safe to run twice — each employee gets each quarter&apos;s credit only once. New joiners get the current quarter.</p>
         </Card>
-        <Card title="Quarterly accrual">
-          <p className="text-sm text-muted">Balances are credited automatically at the start of each quarter. Use this to run a quarter by hand. It is safe to run twice, because nobody is credited twice.</p>
-          <div className="mt-4 grid grid-cols-4 gap-2">
-            {[1, 2, 3, 4].map((q) => {
-              const c = credits.find((x) => x.quarter === q);
-              return (
-                <div key={q} className={`rounded-xl p-3 text-center ring-1 ring-inset ${q === quarterOf(today) ? "bg-brand-50 ring-brand-200" : "ring-line"}`}>
-                  <div className="font-display font-bold">Q{q}</div>
-                  <div className="text-[11px] text-muted">{c ? `${c._count} credits` : "—"}</div>
-                </div>
-              );
-            })}
-          </div>
-          <QuarterCreditForm year={year} quarter={quarterOf(today)} />
+        <Card title="Credit history" pad={false}>
+          {credits.length === 0 ? <p className="p-5 text-sm text-muted">No credits yet.</p> : <table className="table"><tbody>{credits.map((c) => <tr key={`${c.year}-${c.quarter}`}><td className="font-medium">Q{c.quarter} {c.year}</td><td>{c._count} credit(s)</td><td>{c._sum.amount} days total</td></tr>)}</tbody></table>}
         </Card>
       </div>
-
-      <Card title="Recent decisions" pad={false}>
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Decided by</th><th>Status</th></tr></thead>
-            <tbody>
-              {recent.map((r) => (
-                <tr key={r.id}>
-                  <td className="font-medium">{r.user.name}</td>
-                  <td>{r.leaveType.name}</td>
-                  <td className="whitespace-nowrap">{fmtDate(r.fromDate, { day: "numeric", month: "short" })}{r.toDate !== r.fromDate && ` – ${fmtDate(r.toDate, { day: "numeric", month: "short" })}`}</td>
-                  <td>{r.days}</td>
-                  <td>{r.approver?.name ?? "—"}{r.remark && <div className="text-xs text-muted">{r.remark}</div>}</td>
-                  <td><Status s={r.status} /></td>
-                </tr>
-              ))}
-              {recent.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-muted">No decisions yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </Card>
     </div>
   );
 }

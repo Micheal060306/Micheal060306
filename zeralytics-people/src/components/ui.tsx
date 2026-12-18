@@ -48,27 +48,28 @@ export function Badge({ tone = "gray", children }: { tone?: Tone; children: Reac
 export const statusTone: Record<string, Tone> = {
   PRESENT: "green", LATE: "sun", HALF_DAY: "blue", ABSENT: "red", LEAVE: "brand", HOLIDAY: "gray", WEEKOFF: "gray",
   PENDING: "sun", APPROVED: "green", REJECTED: "red", CANCELLED: "gray",
-  PLANNED: "gray", DONE: "green", PARTIAL: "sun", NOT_DONE: "red",
+  PLANNED: "gray", DONE: "green", PARTIAL: "sun", NOT_DONE: "red", WITHDRAWN: "gray", COMPLETED: "green", OPEN: "blue", IN_PROGRESS: "sun",
+  NOT_STARTED: "gray", ACTIVE: "green", ON_HOLD: "sun", HIGH: "red", MEDIUM: "sun", LOW: "gray", UPCOMING: "gray",
 };
 export const statusLabel: Record<string, string> = {
   PRESENT: "Present", LATE: "Late", HALF_DAY: "Half day", ABSENT: "Absent", LEAVE: "On leave", HOLIDAY: "Holiday", WEEKOFF: "Weekly off",
   PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled",
-  PLANNED: "Planned", DONE: "Done", PARTIAL: "Partial", NOT_DONE: "Not done",
+  PLANNED: "Planned", DONE: "Done", PARTIAL: "Partial", NOT_DONE: "Not done", WITHDRAWN: "Withdrawn", COMPLETED: "Completed", OPEN: "Open",
+  IN_PROGRESS: "In progress", NOT_STARTED: "Not started", ACTIVE: "Active", ON_HOLD: "On hold", HIGH: "High", MEDIUM: "Medium", LOW: "Low", UPCOMING: "—",
 };
 export function Status({ s }: { s: string }) {
   return <Badge tone={statusTone[s] ?? "gray"}>{statusLabel[s] ?? s}</Badge>;
 }
 
 const avatarColors = ["#8B3DFF", "#D99A00", "#0EA5E9", "#10B981", "#EC4899", "#6366F1", "#F97316"];
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 36, photo }: { name: string; size?: number; photo?: string | null }) {
+  if (photo)
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={`/api/files/${photo}`} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const color = avatarColors[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % avatarColors.length];
   return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
-      style={{ width: size, height: size, background: color, fontSize: size * 0.38 }}
-      aria-hidden
-    >
+    <span className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white" style={{ width: size, height: size, background: color, fontSize: size * 0.38 }} aria-hidden>
       {initials}
     </span>
   );
@@ -96,6 +97,16 @@ export function Empty({ title, hint, icon }: { title: string; hint?: string; ico
       {icon && <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">{icon}</div>}
       <div className="font-semibold">{title}</div>
       {hint && <div className="mt-1 max-w-sm text-sm text-muted">{hint}</div>}
+    </div>
+  );
+}
+
+export function Segmented({ items, active }: { items: { label: string; href: string }[]; active: string }) {
+  return (
+    <div className="inline-flex rounded-xl border border-line bg-white p-1">
+      {items.map((i) => (
+        <a key={i.href} href={i.href} className={cx("rounded-lg px-3 py-1.5 text-xs font-semibold", active === i.label ? "bg-brand-500 text-white" : "text-muted hover:text-ink")}>{i.label}</a>
+      ))}
     </div>
   );
 }
