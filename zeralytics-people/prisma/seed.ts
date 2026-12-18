@@ -100,7 +100,7 @@ async function main() {
   await db.announcement.create({ data: { title: "Welcome to Zeralytics People 🎉", body: "Check in with a selfie, plan your day, log time and apply for leave — all in one place." } });
 
   // a sample policy document
-  const docs = path.join(process.cwd(), "storage", "docs");
+  const docs = path.join(process.env.STORAGE_DIR || path.join(process.cwd(), "storage"), "docs");
   await mkdir(docs, { recursive: true });
   await copyFile(path.join(__dirname, "seed-assets", "leave-policy.pdf"), path.join(docs, "seed-leave-policy.pdf")).catch(() => undefined);
   await db.fileDoc.create({ data: { title: "Leave Policy " + (year + 1), description: "Quarterly credits, comp-off and Saturday rules", folder: "Policies", key: "docs/seed-leave-policy.pdf", fileName: "leave-policy.pdf", mime: "application/pdf", size: 2048, isPolicy: true, ackRequired: true, uploadedById: hr.id } });
@@ -113,7 +113,7 @@ async function main() {
   await db.post.create({ data: { authorId: hr.id, body: "Please welcome Nisha Varghese, who joins us as a content writing intern. Say hi! 👋" } });
 
   // ~3 weeks of attendance and time logs
-  const sel = path.join(process.cwd(), "storage", "selfies", "seed");
+  const sel = path.join(process.env.STORAGE_DIR || path.join(process.cwd(), "storage"), "selfies", "seed");
   await mkdir(sel, { recursive: true });
   for (let i = 0; i < 5; i++) await copyFile(path.join(__dirname, "seed-assets", `selfie-${i}.jpg`), path.join(sel, `selfie-${i}.jpg`));
   const tasks = ["Stand-up & planning", "Instagram creatives", "Keyword research", "Client call", "Landing page design", "Reporting", "Content calendar", "Code review"];

@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 // Local disk storage. In production swap these three functions for S3 / Cloudflare R2.
-const ROOT = path.join(process.cwd(), "storage");
+const ROOT = process.env.STORAGE_DIR || path.join(process.cwd(), "storage");
 
 async function put(key: string, buf: Buffer) {
   const full = path.join(ROOT, key);
