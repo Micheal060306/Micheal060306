@@ -1,0 +1,202 @@
+// Zeralytics People — data model
+// SQLite for local development. Switch provider to "postgresql" for production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Office {
+  id        String   @id @default(cuid())
+  name      String
+  address   String   @default("")
+  lat       Float
+  lng       Float
+  radiusM   Int      @default(150) // geofence radius in metres
+  users     User[]
+  createdAt DateTime @default(now())
+}
+
+model Department {
+  id    String @id @default(cuid())
+  name  String @unique
+  users User[]
+}
+
+model User {
+  id            String      @id @default(cuid())
+  empCode       String      @unique
+  name          String
+  email         String      @unique
+  passwordHash  String
+  role          String      @default("EMPLOYEE") // ADMIN | MANAGER | EMPLOYEE
+  designation   String      @default("")
+  phone         String      @default("")
+  joinDate      DateTime    @default(now())
+  active        Boolean     @default(true)
+  departmentId  String?
+  department    Department? @relation(fields: [departmentId], references: [id])
+  officeId      String?
+  office        Office?     @relation(fields: [officeId], references: [id])
+  managerId     String?
+  manager       User?       @relation("Reports", fields: [managerId], references: [id])
+  reports       User[]      @relation("Reports")
+  // Remote/field staff can be allowed to check in outside the geofence
+  allowRemote   Boolean     @default(false)
+
+  attendance     Attendance[]
+  timesheet      TimesheetEntry[]
+  leaveBalances  LeaveBalance[]
+  leaveCredits   LeaveCredit[]
+  leaveRequests  LeaveRequest[]  @relation("Requester")
+  leaveDecisions LeaveRequest[]  @relation("Approver")
+  createdAt      DateTime        @default(now())
+}
+
+model Attendance {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   String // YYYY-MM-DD in org timezone
+
+  checkInAt        DateTime
+  checkInSelfie    String // storage key
+  checkInLat       Float
+  checkInLng       Float
+  checkInAccuracy  Float
+  checkInDistanceM Float?
+  checkInInFence   Boolean
+  checkInDevice    String  @default("")
+
+  checkOutAt        DateTime?
+  checkOutSelfie    String?
+  checkOutLat       Float?
+  checkOutLng       Float?
+  checkOutAccuracy  Float?
+  checkOutDistanceM Float?
+  checkOutInFence   Boolean?
+
+  status      String  @default("PRESENT") // PRESENT | LATE | HALF_DAY
+  workMinutes Int     @default(0)
+  note        String  @default("")
+
+  timesheet TimesheetEntry[]
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+model Project {
+  id      String           @id @default(cuid())
+  name    String           @unique
+  client  String           @default("")
+  color   String           @default("#8B3DFF")
+  active  Boolean          @default(true)
+  entries TimesheetEntry[]
+}
+
+model TimesheetEntry {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date         String
+  attendanceId String?
+  attendance   Attendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  startTime    String // HH:mm
+  endTime      String // HH:mm
+  projectId    String?
+  project      Project?    @relation(fields: [projectId], references: [id])
+  task         String
+  status       String      @default("PLANNED") // PLANNED | DONE | PARTIAL | NOT_DONE
+  remark       String      @default("")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([userId, date])
+}
+
+model LeaveType {
+  id              String         @id @default(cuid())
+  name            String
+  code            String         @unique
+  color           String         @default("#8B3DFF")
+  quarterlyCredit Float          @default(0) // days credited each quarter
+  maxBalance      Float          @default(0) // 0 = no cap
+  carryForward    Boolean        @default(true)
+  paid            Boolean        @default(true)
+  active          Boolean        @default(true)
+  balances        LeaveBalance[]
+  credits         LeaveCredit[]
+  requests        LeaveRequest[]
+}
+
+model LeaveBalance {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  year        Int
+  credited    Float     @default(0)
+  used        Float     @default(0)
+
+  @@unique([userId, leaveTypeId, year])
+}
+
+// One row per user / leave type / quarter — makes quarterly accrual idempotent.
+model LeaveCredit {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  year        Int
+  quarter     Int
+  amount      Float
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, leaveTypeId, year, quarter])
+}
+
+model LeaveRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation("Requester", fields: [userId], references: [id], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
+  fromDate    String
+  toDate      String
+  halfDay     Boolean   @default(false)
+  days        Float
+  reason      String
+  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED
+  approverId  String?
+  approver    User?     @relation("Approver", fields: [approverId], references: [id])
+  remark      String    @default("")
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([status])
+}
+
+model Holiday {
+  id   String @id @default(cuid())
+  date String @unique
+  name String
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
+}
