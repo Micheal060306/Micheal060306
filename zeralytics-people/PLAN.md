@@ -3,7 +3,7 @@
 An HRMS for the Zeralytics team, modelled on the module set of Zoho People, with three extras:
 
 1. **Selfie attendance.** Every check-in and check-out needs a live camera selfie.
-2. **Location and geofence.** GPS is captured on every punch and compared with the office pin and radius.
+2. **Location (reference only).** GPS is saved with every punch and shown with a map link. Nothing is blocked or flagged.
 3. **Timesheet at check-in.** Check-in is not finished until the employee plans the day (10:00 to 18:30 by default), either in time slots or as typed lines. At check-out they mark each task Done, Partial or Not done.
 
 ---
@@ -12,8 +12,8 @@ An HRMS for the Zeralytics team, modelled on the module set of Zoho People, with
 
 | Area | Employee panel | Admin / HR panel |
 |---|---|---|
-| **Attendance** | 3-step check-in: location → selfie → plan day. Check-out: location → selfie → close tasks. Monthly calendar, daily log with selfies. | Live check-ins with selfie, map link, distance, in/out-of-fence flag. Daily log for every employee (absent and on-leave included). CSV export per month. |
-| **Geofence** | Distance to office shown before check-in, with a warning when outside it | Offices with lat/lng/radius ("use my current location" sets the pin). Policy: *flag* or *block* outside fence. Per-employee "allow remote" for field staff. |
+| **Attendance** | 3-step check-in: location → selfie → plan day. Check-out: location → selfie → close tasks. Monthly calendar, daily log with selfies. | Live check-ins with selfie and map link. Daily log for every employee (absent and on-leave included). CSV export per month. |
+| **Location** | Location captured and shown for reference (map link, approx. distance from office) | Map link and coordinates on every check-in and check-out; office locations used only to show distance |
 | **Timesheets** | Day plan created at check-in (slots or free text such as `10:00-11:30 Client call`); add, edit and delete entries; 7-day project split | All employees' plans and completion per day, with employee filter |
 | **Leave** | Balances, apply (full or half day, skips holidays and weekly-offs), cancel, quarterly credit history | Approve or reject with remark, leave types (credit per quarter, max balance, carry forward, paid/unpaid), run quarter credit manually |
 | **Quarterly leave** | Balances grow at the start of each quarter, automatically | Automatic and idempotent, so nobody is credited twice. Default policy: CL 3/qtr, SL 2/qtr, EL 3/qtr (cap 30, carries forward), LOP unpaid |
@@ -67,7 +67,7 @@ An HRMS for the Zeralytics team, modelled on the module set of Zoho People, with
 ---
 
 ## 4. What I need from you
-1. **Office pin:** the exact latitude/longitude of the Zeralytics office and an allowed radius (150 m is the default). The seed uses a placeholder Chennai location.
+1. **Office pin (optional):** used only to show the approximate distance on check-ins. The seed uses a placeholder Chennai location.
 2. **Working days:** are Saturdays working days? (Seeded as Mon–Sat; change it in Settings.)
 3. **Leave policy:** confirm the quarterly numbers per leave type, carry-forward rules and caps.
 4. **Holiday list** for the year (Tamil Nadu holidays are pre-filled; verify the dates).

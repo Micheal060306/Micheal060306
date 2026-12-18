@@ -27,8 +27,8 @@ export function EmployeeForm({ e, departments, offices, managers }: { e: E | nul
         <F label="Reports to">
           <select name="managerId" defaultValue={e?.managerId ?? ""} className="input"><option value="">—</option>{managers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
         </F>
-        <F label="Office / geofence">
-          <select name="officeId" defaultValue={e?.officeId ?? ""} className="input"><option value="">No office</option>{offices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+        <F label="Work location">
+          <select name="officeId" defaultValue={e?.officeId ?? ""} className="input"><option value="">Not assigned</option>{offices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
         </F>
         <F label="Date of joining"><input name="joinDate" type="date" required defaultValue={e?.joinDate} className="input" /></F>
         <F label="Role">
@@ -37,7 +37,6 @@ export function EmployeeForm({ e, departments, offices, managers }: { e: E | nul
         <F label={e ? "Reset password (optional)" : "Initial password"}><input name="password" type="password" minLength={e ? undefined : 8} required={!e} className="input" autoComplete="new-password" /></F>
       </div>
       <div className="flex flex-wrap gap-6 text-sm">
-        <label className="flex items-center gap-2"><input type="checkbox" name="allowRemote" defaultChecked={e?.allowRemote} className="h-4 w-4 accent-brand-500" /> Allow check-in outside geofence (field / remote staff)</label>
         {e && <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={e.active} className="h-4 w-4 accent-brand-500" /> Active</label>}
       </div>
       <Submit>{e ? "Save changes" : "Add employee"}</Submit>

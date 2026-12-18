@@ -18,7 +18,7 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
     role: str(fd, "role") || "EMPLOYEE", designation: str(fd, "designation"), phone: str(fd, "phone"),
     joinDate: new Date(str(fd, "joinDate") + "T00:00:00Z"),
     departmentId: str(fd, "departmentId") || null, officeId: str(fd, "officeId") || null,
-    managerId: str(fd, "managerId") || null, allowRemote: fd.get("allowRemote") === "on",
+    managerId: str(fd, "managerId") || null,
     active: id ? fd.get("active") === "on" : true,
   };
   if (!data.empCode || !data.name || !data.email) return { error: "Employee ID, name and email are required." };
@@ -47,11 +47,10 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
 export async function upsertOffice(_: Result, fd: FormData): Promise<Result> {
   await requireAdmin();
   const id = str(fd, "id");
-  const data = { name: str(fd, "name"), address: str(fd, "address"), lat: num(fd, "lat"), lng: num(fd, "lng"), radiusM: Math.round(num(fd, "radiusM")) };
+  const data = { name: str(fd, "name"), address: str(fd, "address"), lat: num(fd, "lat"), lng: num(fd, "lng") };
   if (!data.name) return { error: "Office name is required." };
   if (!Number.isFinite(data.lat) || !Number.isFinite(data.lng) || Math.abs(data.lat) > 90 || Math.abs(data.lng) > 180)
     return { error: "Enter valid latitude and longitude." };
-  if (!(data.radiusM >= 20 && data.radiusM <= 5000)) return { error: "Radius must be between 20 and 5000 metres." };
   if (id) await db.office.update({ where: { id }, data });
   else await db.office.create({ data });
   revalidatePath("/admin/settings");

@@ -21,10 +21,10 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" subtitle="Shift timings, geofences, holidays, projects and more." />
+      <PageHeader title="Settings" subtitle="Shift timings, office locations, holidays, projects and more." />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Attendance policy"><OrgSettingsForm s={s} /></Card>
-        <Card title="Offices & geofences">
+        <Card title="Office locations">
           <ul className="mb-5 space-y-3">
             {offices.map((o) => (
               <li key={o.id} className="flex items-start gap-3 rounded-2xl border border-line p-4">
@@ -32,7 +32,7 @@ export default async function SettingsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold">{o.name}</div>
                   <div className="text-xs text-muted">{o.address}</div>
-                  <a href={mapsLink(o.lat, o.lng)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand-500 hover:underline">{o.lat.toFixed(5)}, {o.lng.toFixed(5)} · radius {o.radiusM} m</a>
+                  <a href={mapsLink(o.lat, o.lng)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand-500 hover:underline">{o.lat.toFixed(5)}, {o.lng.toFixed(5)}</a>
                   <div className="text-xs text-muted">{o._count.users} employee(s)</div>
                 </div>
                 <OfficeForm o={o} />

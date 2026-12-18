@@ -24,7 +24,7 @@ export default async function AdminAttendance({ searchParams }: { searchParams: 
 
   return (
     <div>
-      <PageHeader title="Attendance log" subtitle="Selfies, GPS location and geofence result for every check-in and check-out."
+      <PageHeader title="Attendance log" subtitle="Selfie and location for every check-in and check-out."
         actions={
           <>
             <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1">
@@ -51,8 +51,8 @@ export default async function AdminAttendance({ searchParams }: { searchParams: 
                         <td><div className="flex items-center gap-2"><SelfieThumb k={a.checkInSelfie} size={36} /><span className="whitespace-nowrap">{fmtTime(a.checkInAt)}</span></div></td>
                         <td><div className="flex items-center gap-2">{a.checkOutSelfie && <SelfieThumb k={a.checkOutSelfie} size={36} />}<span className="whitespace-nowrap">{fmtTime(a.checkOutAt)}</span></div></td>
                         <td>{a.checkOutAt ? fmtDuration(a.workMinutes) : <Badge tone="blue">Working</Badge>}</td>
-                        <td><Loc lat={a.checkInLat} lng={a.checkInLng} ok={a.checkInInFence} d={a.checkInDistanceM} acc={a.checkInAccuracy} /></td>
-                        <td>{a.checkOutLat != null ? <Loc lat={a.checkOutLat} lng={a.checkOutLng!} ok={!!a.checkOutInFence} d={a.checkOutDistanceM} acc={a.checkOutAccuracy ?? 0} /> : "—"}</td>
+                        <td><Loc lat={a.checkInLat} lng={a.checkInLng} d={a.checkInDistanceM} acc={a.checkInAccuracy} /></td>
+                        <td>{a.checkOutLat != null ? <Loc lat={a.checkOutLat} lng={a.checkOutLng!} d={a.checkOutDistanceM} acc={a.checkOutAccuracy ?? 0} /> : "—"}</td>
                         <td><Link href={`/admin/timesheets?date=${date}&user=${u.id}`} className="text-xs font-semibold text-brand-500 hover:underline">{done}/{a.timesheet.length} done</Link></td>
                         <td><Status s={a.status} /></td>
                       </>
@@ -70,11 +70,11 @@ export default async function AdminAttendance({ searchParams }: { searchParams: 
   );
 }
 
-function Loc({ lat, lng, ok, d, acc }: { lat: number; lng: number; ok: boolean; d: number | null; acc: number }) {
+function Loc({ lat, lng, d, acc }: { lat: number; lng: number; d: number | null; acc: number }) {
   return (
     <a href={mapsLink(lat, lng)} target="_blank" rel="noreferrer" className="group inline-flex flex-col text-xs">
-      <span className={`inline-flex items-center gap-1 font-semibold ${ok ? "text-emerald-700" : "text-amber-700"}`}><MapPin size={12} />{ok ? "Inside fence" : "Outside fence"}</span>
-      <span className="text-muted group-hover:underline">{d != null ? `${d} m` : `${lat.toFixed(4)}, ${lng.toFixed(4)}`} · ±{Math.round(acc)} m</span>
+      <span className="inline-flex items-center gap-1 font-semibold text-brand-500"><MapPin size={12} />View on map</span>
+      <span className="text-muted group-hover:underline">{lat.toFixed(4)}, {lng.toFixed(4)}{d != null && ` · ${d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${d} m`} from office`}</span>
     </a>
   );
 }

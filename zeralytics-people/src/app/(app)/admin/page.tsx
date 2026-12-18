@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, CalendarDays, Clock, MapPin, UserCheck, UserX, Users } from "lucide-react";
+import { CalendarDays, Clock, MapPin, UserCheck, UserX, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pendingApprovals } from "@/lib/approvals";
@@ -27,7 +27,6 @@ export default async function AdminDashboard() {
   const inIds = new Set(att.map((a) => a.userId)), leaveIds = new Set(leave.map((l) => l.userId));
   const notIn = working ? users.filter((u) => !inIds.has(u.id) && !leaveIds.has(u.id)) : [];
   const late = att.filter((a) => a.status === "LATE").length;
-  const outside = att.filter((a) => !a.checkInInFence);
 
   return (
     <div className="space-y-6">
@@ -40,13 +39,6 @@ export default async function AdminDashboard() {
         <Stat label="On leave" value={leave.length} accent="blue" icon={<CalendarDays size={20} />} />
         <Stat label="Not in yet" value={notIn.length} accent="red" icon={<UserX size={20} />} />
       </div>
-
-      {outside.length > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-sun-300 bg-sun-100 p-4 text-sm text-amber-900">
-          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-          <div><b>{outside.length} check-in(s) outside the geofence today:</b> {outside.map((a) => `${a.user.name} (${a.checkInDistanceM ?? "?"} m)`).join(", ")}</div>
-        </div>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2" title="Live check-ins" pad={false}>
@@ -61,8 +53,8 @@ export default async function AdminDashboard() {
                     <td className="whitespace-nowrap">{fmtTime(a.checkOutAt)}</td>
                     <td>
                       <a href={mapsLink(a.checkInLat, a.checkInLng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold hover:underline">
-                        <MapPin size={13} className={a.checkInInFence ? "text-emerald-600" : "text-amber-600"} />
-                        {a.checkInInFence ? <span className="text-emerald-700">{a.user.office?.name ?? "Recorded"}</span> : <span className="text-amber-700">{a.checkInDistanceM} m away</span>}
+                        <MapPin size={13} className="text-brand-500" />
+                        <span className="text-brand-600">View on map</span>
                       </a>
                     </td>
                     <td><Status s={a.status} /></td>

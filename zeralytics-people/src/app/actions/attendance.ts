@@ -16,12 +16,9 @@ function validLoc(l: Loc) {
 }
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-async function fence(user: { allowRemote: boolean; office: { lat: number; lng: number; radiusM: number } | null }, l: Loc) {
-  if (!user.office) return { distance: null as number | null, inFence: true };
-  const d = distanceM(l.lat, l.lng, user.office.lat, user.office.lng);
-  // Give the benefit of GPS accuracy (capped) so a weak indoor fix is not rejected unfairly.
-  const inFence = d - Math.min(l.accuracy || 0, 100) <= user.office.radiusM;
-  return { distance: Math.round(d), inFence: inFence || user.allowRemote };
+/** Distance from the assigned office, for reference only — never used to block or flag. */
+function distanceFromOffice(office: { lat: number; lng: number } | null, l: Loc) {
+  return office ? Math.round(distanceM(l.lat, l.lng, office.lat, office.lng)) : null;
 }
 
 export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[] }) {
@@ -39,9 +36,7 @@ export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[]
     return { error: "You have already checked in today." };
 
   const s = await getSettings();
-  const f = await fence(user, input.loc);
-  if (!f.inFence && s.geofenceMode === "block")
-    return { error: `You are ${f.distance} m from ${user.office?.name}. Check-in is only allowed inside the office geofence.` };
+  const distance = distanceFromOffice(user.office, input.loc);
 
   const now = new Date();
   const late = minutesOfDay(now) > hmToMin(s.shiftStart) + Number(s.graceMinutes);
@@ -52,7 +47,7 @@ export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[]
     data: {
       userId: user.id, date: today, checkInAt: now, checkInSelfie: selfieKey,
       checkInLat: input.loc.lat, checkInLng: input.loc.lng, checkInAccuracy: input.loc.accuracy,
-      checkInDistanceM: f.distance, checkInInFence: f.inFence, checkInDevice: ua.slice(0, 250),
+      checkInDistanceM: distance, checkInInFence: true, checkInDevice: ua.slice(0, 250),
       status: late ? "LATE" : "PRESENT",
     },
   });
@@ -63,7 +58,7 @@ export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[]
     })),
   });
   revalidatePath("/", "layout");
-  return { ok: true, inFence: f.inFence, distance: f.distance, late };
+  return { ok: true, late };
 }
 
 export async function checkOut(input: {
@@ -78,7 +73,7 @@ export async function checkOut(input: {
   if (!validLoc(input.loc)) return { error: "Location is required to check out." };
 
   const s = await getSettings();
-  const f = await fence(user, input.loc);
+  const distance = distanceFromOffice(user.office, input.loc);
   const now = new Date();
   const worked = Math.round((now.getTime() - att.checkInAt.getTime()) / 60000);
   const selfieKey = await saveSelfie(input.selfie, user.id, today);
@@ -88,7 +83,7 @@ export async function checkOut(input: {
     where: { id: att.id },
     data: {
       checkOutAt: now, checkOutSelfie: selfieKey, checkOutLat: input.loc.lat, checkOutLng: input.loc.lng,
-      checkOutAccuracy: input.loc.accuracy, checkOutDistanceM: f.distance, checkOutInFence: f.inFence,
+      checkOutAccuracy: input.loc.accuracy, checkOutDistanceM: distance, checkOutInFence: true,
       workMinutes: worked, status,
     },
   });

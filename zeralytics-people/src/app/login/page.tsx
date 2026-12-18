@@ -5,7 +5,7 @@ import { LoginForm } from "./form";
 export default function LoginPage() {
   const features = [
     { icon: <Camera size={18} />, t: "Selfie check-in", d: "Verified attendance with a photo on every check-in and check-out." },
-    { icon: <MapPin size={18} />, t: "Geo-fenced", d: "Location captured and matched against your office radius." },
+    { icon: <MapPin size={18} />, t: "Location", d: "Your location is saved with every check-in for reference." },
     { icon: <ClipboardList size={18} />, t: "Plan your day", d: "Timesheet opens at check-in — plan 10:00 to 6:30, close it at check-out." },
     { icon: <CalendarDays size={18} />, t: "Quarterly leave", d: "Balances credited every quarter, approvals in one tap." },
   ];

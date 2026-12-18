@@ -6,8 +6,8 @@ import { cx } from "./ui";
 
 type FlowProps = Omit<ComponentProps<typeof PunchFlow>, "mode" | "onClose">;
 
-export function PunchCard({ state, checkInLabel, checkOutLabel, inFence, flow, onLeave, holiday }: {
-  state: "none" | "in" | "out"; checkInLabel?: string; checkOutLabel?: string; inFence?: boolean;
+export function PunchCard({ state, checkInLabel, checkOutLabel, mapUrl, flow, onLeave, holiday }: {
+  state: "none" | "in" | "out"; checkInLabel?: string; checkOutLabel?: string; mapUrl?: string;
   flow: FlowProps; onLeave?: string | null; holiday?: string | null;
 }) {
   const [now, setNow] = useState<Date | null>(null);
@@ -32,9 +32,7 @@ export function PunchCard({ state, checkInLabel, checkOutLabel, inFence, flow, o
               <>
                 <span className="rounded-full bg-white/10 px-3 py-1">In · {checkInLabel}</span>
                 {state === "out" && <span className="rounded-full bg-white/10 px-3 py-1">Out · {checkOutLabel}</span>}
-                <span className={cx("flex items-center gap-1 rounded-full px-3 py-1", inFence ? "bg-emerald-400/15 text-emerald-300" : "bg-sun-400/20 text-sun-300")}>
-                  <MapPin size={13} /> {inFence ? "In office" : "Outside geofence"}
-                </span>
+                {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 hover:bg-white/20"><MapPin size={13} /> Location</a>}
               </>
             )}
           </div>

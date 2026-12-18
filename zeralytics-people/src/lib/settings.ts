@@ -6,7 +6,6 @@ export const DEFAULT_SETTINGS = {
   shiftEnd: "18:30",
   graceMinutes: "15",
   halfDayMinutes: "270", // < 4h30m worked = half day
-  geofenceMode: "flag", // "flag" = allow but mark, "block" = refuse check-in outside fence
   workingDays: "1,2,3,4,5,6", // Mon–Sat (0 = Sunday)
   slotMinutes: "60",
 };

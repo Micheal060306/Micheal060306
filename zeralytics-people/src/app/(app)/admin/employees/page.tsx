@@ -50,7 +50,7 @@ export default async function Employees({ searchParams }: { searchParams: Promis
                   <td className="font-mono text-xs">{u.empCode}</td>
                   <td>{u.department?.name ?? "—"}<div className="text-xs text-muted">{u.designation}</div></td>
                   <td>{u.manager?.name ?? "—"}</td>
-                  <td>{u.office?.name ?? "—"}{u.allowRemote && <div><Badge tone="sun">Remote OK</Badge></div>}</td>
+                  <td>{u.office?.name ?? "—"}</td>
                   <td className="whitespace-nowrap">{fmtDate(dateKey(u.joinDate))}</td>
                   <td><Badge tone={u.role === "ADMIN" ? "brand" : u.role === "MANAGER" ? "blue" : "gray"}>{u.role}</Badge>{!u.active && <Badge tone="red">Inactive</Badge>}</td>
                   <td><Link href={`?edit=${u.id}`} className="btn-ghost btn-sm">Edit</Link></td>

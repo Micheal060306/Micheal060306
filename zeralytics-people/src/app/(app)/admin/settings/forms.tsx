@@ -19,9 +19,6 @@ export function OrgSettingsForm({ s }: { s: Settings }) {
         <label><span className="label">Timesheet slot length</span>
           <select name="slotMinutes" defaultValue={s.slotMinutes} className="input"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option></select>
         </label>
-        <label><span className="label">Outside geofence</span>
-          <select name="geofenceMode" defaultValue={s.geofenceMode} className="input"><option value="flag">Allow, but flag for HR</option><option value="block">Block check-in</option></select>
-        </label>
       </div>
       <div>
         <span className="label">Working days</span>
@@ -39,7 +36,7 @@ export function OrgSettingsForm({ s }: { s: Settings }) {
   );
 }
 
-type O = { id: string; name: string; address: string; lat: number; lng: number; radiusM: number };
+type O = { id: string; name: string; address: string; lat: number; lng: number };
 export function OfficeForm({ o }: { o: O | null }) {
   const [open, setOpen] = useState(false);
   const lat = useRef<HTMLInputElement>(null), lng = useRef<HTMLInputElement>(null);
@@ -59,10 +56,9 @@ export function OfficeForm({ o }: { o: O | null }) {
           {o && <input type="hidden" name="id" value={o.id} />}
           <label className="block"><span className="label">Office name</span><input name="name" required defaultValue={o?.name} className="input" /></label>
           <label className="block"><span className="label">Address</span><input name="address" defaultValue={o?.address} className="input" /></label>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <label><span className="label">Latitude</span><input ref={lat} name="lat" required defaultValue={o?.lat} className="input" inputMode="decimal" /></label>
             <label><span className="label">Longitude</span><input ref={lng} name="lng" required defaultValue={o?.lng} className="input" inputMode="decimal" /></label>
-            <label><span className="label">Radius (m)</span><input name="radiusM" type="number" min="20" max="5000" required defaultValue={o?.radiusM ?? 150} className="input" /></label>
           </div>
           <div className="flex items-center gap-3 text-xs text-muted">
             <button type="button" onClick={here} className="btn-ghost btn-sm"><Crosshair size={14} /> Use my current location</button>{locMsg}

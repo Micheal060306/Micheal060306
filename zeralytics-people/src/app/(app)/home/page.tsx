@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/settings";
 import { balancesFor, ensureQuartersCredited } from "@/lib/leave";
 import { dateKey, fmtDate, fmtTime, fmtDuration } from "@/lib/time";
 import { PunchCard } from "@/components/punch-card";
+import { mapsLink } from "@/lib/geo";
 import { Avatar, Card, Empty, Status } from "@/components/ui";
 
 export default async function HomePage() {
@@ -41,16 +42,14 @@ export default async function HomePage() {
         state={!att ? "none" : att.checkOutAt ? "out" : "in"}
         checkInLabel={fmtTime(att?.checkInAt)}
         checkOutLabel={fmtTime(att?.checkOutAt)}
-        inFence={att?.checkInInFence}
+        mapUrl={att ? mapsLink(att.checkInLat, att.checkInLng) : undefined}
         onLeave={myLeave?.leaveType.name ?? null}
         holiday={todayHoliday?.name ?? null}
         flow={{
-          office: user.office ? { name: user.office.name, lat: user.office.lat, lng: user.office.lng, radiusM: user.office.radiusM } : null,
+          office: user.office ? { name: user.office.name, lat: user.office.lat, lng: user.office.lng } : null,
           projects: projects.map((p) => ({ id: p.id, name: p.name, color: p.color })),
           shift: { start: s.shiftStart, end: s.shiftEnd },
           slotMinutes: Number(s.slotMinutes),
-          geofenceMode: s.geofenceMode,
-          allowRemote: user.allowRemote,
           entries: entries.map((e) => ({ id: e.id, startTime: e.startTime, endTime: e.endTime, task: e.task, project: e.project?.name ?? null, status: e.status, remark: e.remark })),
         }}
       />

@@ -6,7 +6,7 @@ import { checkIn, checkOut, type PlanRow } from "@/app/actions/attendance";
 import { distanceM } from "@/lib/geo";
 import { cx } from "./ui";
 
-type Office = { name: string; lat: number; lng: number; radiusM: number } | null;
+type Office = { name: string; lat: number; lng: number } | null;
 type Project = { id: string; name: string; color: string };
 type Entry = { id: string; startTime: string; endTime: string; task: string; project: string | null; status: string; remark: string };
 type Loc = { lat: number; lng: number; accuracy: number };
@@ -56,9 +56,9 @@ async function getLocation(): Promise<Loc> {
   );
 }
 
-export function PunchFlow({ mode, office, projects, shift, slotMinutes, geofenceMode, allowRemote, entries, onClose }: {
+export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries, onClose }: {
   mode: "in" | "out"; office: Office; projects: Project[]; shift: { start: string; end: string }; slotMinutes: number;
-  geofenceMode: string; allowRemote: boolean; entries: Entry[]; onClose: () => void;
+  entries: Entry[]; onClose: () => void;
 }) {
   const router = useRouter();
   const steps = mode === "in" ? ["Location", "Selfie", "Plan your day"] : ["Location", "Selfie", "Close your day"];
@@ -74,12 +74,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, geofence
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const fence = useMemo(() => {
-    if (!loc || !office) return null;
-    const d = Math.round(distanceM(loc.lat, loc.lng, office.lat, office.lng));
-    return { d, inside: d - Math.min(loc.accuracy, 100) <= office.radiusM || allowRemote };
-  }, [loc, office, allowRemote]);
-  const blocked = mode === "in" && geofenceMode === "block" && fence && !fence.inside;
+  const distance = useMemo(() => (loc && office ? Math.round(distanceM(loc.lat, loc.lng, office.lat, office.lng)) : null), [loc, office]);
 
   const locate = useCallback(async () => {
     setLocBusy(true); setLocErr("");
@@ -100,7 +95,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, geofence
     onClose();
   }
 
-  const canNext = step === 0 ? !!loc && !blocked : step === 1 ? !!selfie : mode === "in" ? plan.length > 0 : true;
+  const canNext = step === 0 ? !!loc : step === 1 ? !!selfie : mode === "in" ? plan.length > 0 : true;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === "in" ? "Check in" : "Check out"}>
@@ -141,16 +136,12 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, geofence
                 </div>
                 <button onClick={locate} disabled={locBusy} className="btn-ghost btn-sm"><RefreshCw size={14} /> Retry</button>
               </div>
-              {fence && office && (
-                <div className={cx("rounded-2xl p-4 text-sm", fence.inside ? "bg-emerald-50 text-emerald-800" : blocked ? "bg-red-50 text-red-700" : "bg-sun-100 text-amber-900")}>
-                  {fence.inside
-                    ? <>You&apos;re at <b>{office.name}</b> ({fence.d} m from the office pin){allowRemote && fence.d > office.radiusM ? " · remote check-in allowed for you" : ""}.</>
-                    : blocked
-                      ? <>You&apos;re <b>{fence.d} m</b> from {office.name}. Check-in only works within {office.radiusM} m of the office.</>
-                      : <>You&apos;re <b>{fence.d} m</b> from {office.name} (allowed radius {office.radiusM} m). You can continue, but this check-in will be flagged for HR.</>}
+              {loc && (
+                <div className="rounded-2xl bg-canvas p-4 text-sm text-muted">
+                  Your location is saved with this {mode === "in" ? "check-in" : "check-out"} for reference.
+                  {office && distance != null && <> About <b className="text-ink">{distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${distance} m`}</b> from {office.name}.</>}
                 </div>
               )}
-              {!office && loc && <div className="rounded-2xl bg-canvas p-4 text-sm text-muted">No office is assigned to you, so your location is recorded without a geofence check.</div>}
             </div>
           )}
 

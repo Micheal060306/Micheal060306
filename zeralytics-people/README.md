@@ -1,6 +1,6 @@
 # Zeralytics People
 
-HR, attendance, timesheets and leave for the Zeralytics team. Check-in requires a selfie and the employee's location (geofenced to the office), and it opens the day's timesheet plan.
+HR, attendance, timesheets and leave for the Zeralytics team. Check-in requires a selfie, saves the employee's location for reference, and opens the day's timesheet plan.
 
 See **[PLAN.md](./PLAN.md)** for the feature list, the external services to connect, and the roadmap.
 
@@ -28,7 +28,7 @@ Demo logins (password `zera@123`):
 - `DATABASE_URL`: switch `provider` in `prisma/schema.prisma` to `postgresql`, then run `npx prisma db push`.
 - `AUTH_SECRET`: a long random value.
 - Replace `src/lib/storage.ts` with S3 / Cloudflare R2 for selfies.
-- Set the real office pin in **Admin → Settings → Offices & geofences**.
+- Optionally set the real office pin in **Admin → Settings → Office locations**.
 
 ## Project layout
 ```

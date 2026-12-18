@@ -37,7 +37,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
   return (
     <div>
-      <PageHeader title="My attendance" subtitle="Every check-in is verified with a selfie and your location."
+      <PageHeader title="My attendance" subtitle="Every check-in is recorded with a selfie and your location."
         actions={
           <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1">
             <Link href={`?month=${shift(month, -1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Previous month"><ChevronLeft size={16} /></Link>
@@ -82,9 +82,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                   <td><div className="flex items-center gap-2">{att!.checkOutSelfie && <SelfieThumb k={att!.checkOutSelfie} />}{fmtTime(att!.checkOutAt)}</div></td>
                   <td>{att!.checkOutAt ? fmtDuration(att!.workMinutes) : "—"}</td>
                   <td>
-                    <a href={mapsLink(att!.checkInLat, att!.checkInLng)} target="_blank" rel="noreferrer" className={cx("inline-flex items-center gap-1 text-xs font-semibold", att!.checkInInFence ? "text-emerald-600" : "text-amber-700")}>
-                      <MapPin size={13} />{att!.checkInInFence ? "In office" : `${att!.checkInDistanceM ?? "?"} m away`}
-                    </a>
+                    <a href={mapsLink(att!.checkInLat, att!.checkInLng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-500 hover:underline"><MapPin size={13} />View on map</a>
                   </td>
                   <td><Status s={att!.status} /></td>
                 </tr>
