@@ -4,7 +4,8 @@ export const DEFAULT_SETTINGS = {
   orgName: "Zeralytics",
   website: "https://zeralytics.in",
   permissionLimitMinutes: "120", // hourly permission allowed per month
-  slotMinutes: "60", // timesheet slot length in the check-in day plan
+  slotMinutes: "60",
+  absentOnMissedCheckout: "1", // a day with no check-out is marked absent after it ends // timesheet slot length in the check-in day plan
   quickLinks: "Zeralytics website|https://zeralytics.in\nGoogle Drive|https://drive.google.com",
 };
 export type Settings = typeof DEFAULT_SETTINGS;

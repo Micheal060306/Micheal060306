@@ -75,6 +75,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <Row><Field label="Organization name"><input name="orgName" className="input" defaultValue={s.orgName} /></Field><Field label="Website"><input name="website" className="input" defaultValue={s.website} /></Field></Row>
           <Row><Field label="Hourly permission per month (minutes)" hint="0 = no limit"><input type="number" min="0" name="permissionLimitMinutes" className="input" defaultValue={s.permissionLimitMinutes} /></Field>
             <Field label="Day-plan slot length (minutes)"><select name="slotMinutes" className="input" defaultValue={s.slotMinutes}>{["30", "45", "60", "90"].map((v) => <option key={v}>{v}</option>)}</select></Field></Row>
+          <Field label="Forgot to check out" hint="Applies once the day is over. The employee is notified and can raise a regularization to restore the day.">
+            <select name="absentOnMissedCheckout" className="input" defaultValue={s.absentOnMissedCheckout}><option value="1">Mark the day as absent</option><option value="0">Leave it open (no change)</option></select>
+          </Field>
           <Field label="Quick links (dashboard)" hint="One per line: Label|https://url"><textarea name="quickLinks" className="input min-h-28 font-mono text-xs" defaultValue={s.quickLinks} /></Field>
           <Submit>Save settings</Submit>
         </ActionForm>

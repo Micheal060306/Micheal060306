@@ -27,7 +27,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 | **Reports** | Own data. Managers see their reports. | All-org reports: attendance log, regularization, permission, leave requests, leave balance, time logs, headcount, exits. Every report exports to CSV. |
 | **HR Admin** | — | Dashboard, employees (roles incl. super admin, location, shift, type, DOB), attendance log, leave settings, offboarding, settings (organization, shifts, locations, departments with heads and parents, letter templates) and the audit log. |
 
-**Rules built in:** shifts with grace time and a half-day threshold; Saturday can be a working day, a **0.5 weekend** (default), off, or 2nd and 4th off; Sunday off. Leave counts skip holidays and weekly offs, and a half Saturday counts 0.5. Comp-off is credited on approval and lapses on its expiry date. Location is captured for reference only: nothing is blocked or flagged.
+**Rules built in:** shifts with grace time and a half-day threshold; Saturday can be a working day, a **0.5 weekend** (default), off, or 2nd and 4th off; Sunday off. Leave counts skip holidays and weekly offs, and a half Saturday counts 0.5. Comp-off is credited on approval and lapses on its expiry date. **Forgot to check out:** once the day is over, a check-in with no check-out is marked Absent (0 hours) and the employee is notified with a link to raise a regularization; approving it restores the day. HR can switch this off in Settings → Organization. Location is captured for reference only: nothing is blocked or flagged.
 
 **Stack:** Next.js 15 (App Router, server actions), TypeScript, Prisma, Tailwind CSS v4. It uses SQLite locally; for production, change one line to PostgreSQL. Brand colours and fonts come from zeralytics.in: yellow `#FFC93C`, purple `#8B3DFF` and `#C9A6FF`, near-black `#07050D`, Sora and Plus Jakarta Sans.
 
@@ -68,7 +68,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 | Phase | Modules |
 |---|---|
 | **Done** | Everything in section 1: core HR, selfie attendance, day plan, time tracker and timesheets, leave with quarterly accrual and comp-off, regularization, hourly permission, shifts, approvals inbox, walls, files and policies, HR letters, tasks and checklists, offboarding, reports with CSV, audit log |
-| **Next** | Email/WhatsApp notifications, auto-absent and check-out reminder jobs, face match on selfies, map view, PWA install, bulk employee import (CSV), document expiry reminders |
+| **Next** | Email/WhatsApp notifications, a check-out reminder before shift end, a nightly cron for the missed-check-out rule (it now runs when anyone opens the app), face match on selfies, map view, PWA install, bulk employee import (CSV), document expiry reminders |
 | **Later** | Performance (goals/KRAs, appraisal cycles, 360° feedback), training/LMS, expense claims, HR helpdesk / case management |
 | **Phase 5** | Analytics dashboards (attendance trends, productivity by project, leave liability), payroll integration, native mobile app |
 

@@ -18,10 +18,10 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
   ]);
   const onLeave = (id: string) => leaves.find((l) => l.userId === id);
   const cols = [
-    { key: "in", title: "In", tone: "bg-emerald-500", items: users.filter((u) => u.attendance[0] && !u.attendance[0].checkOutAt) },
+    { key: "in", title: "In", tone: "bg-emerald-500", items: users.filter((u) => u.attendance[0] && !u.attendance[0].checkOutAt && u.attendance[0].status !== "ABSENT") },
     { key: "out", title: "Checked out", tone: "bg-slate-400", items: users.filter((u) => u.attendance[0]?.checkOutAt) },
     { key: "leave", title: "On leave", tone: "bg-brand-500", items: users.filter((u) => !u.attendance[0] && onLeave(u.id)) },
-    { key: "yet", title: date === today ? "Yet to check-in" : "Absent", tone: "bg-amber-400", items: users.filter((u) => !u.attendance[0] && !onLeave(u.id)) },
+    { key: "yet", title: date === today ? "Yet to check-in" : "Absent", tone: "bg-amber-400", items: users.filter((u) => (!u.attendance[0] && !onLeave(u.id)) || u.attendance[0]?.status === "ABSENT") },
   ];
   return (
     <div>
@@ -39,7 +39,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
                   <div key={u.id} className="card flex items-center gap-3 p-3">
                     {a?.checkInSelfie ? <SelfieThumb k={a.checkInSelfie} size={36} /> : <Avatar name={u.name} photo={u.photo} size={36} />}
                     <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{u.name}</div>
-                      <div className="truncate text-[11px] text-muted">{a ? `${fmtTime(a.checkInAt)}${a.checkOutAt ? ` – ${fmtTime(a.checkOutAt)}` : ""} · ${a.source.toLowerCase()}${a.status === "LATE" ? " · late" : ""}` : l ? l.leaveType.name : u.designation}</div></div>
+                      <div className="truncate text-[11px] text-muted">{a ? `${fmtTime(a.checkInAt)}${a.checkOutAt ? ` – ${fmtTime(a.checkOutAt)}` : ""} · ${a.source.toLowerCase()}${a.status === "LATE" ? " · late" : a.status === "ABSENT" ? " · no check-out" : ""}` : l ? l.leaveType.name : u.designation}</div></div>
                     {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Location"><MapPin size={14} /></a>}
                   </div>
                 );

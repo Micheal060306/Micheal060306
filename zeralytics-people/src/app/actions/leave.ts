@@ -68,7 +68,7 @@ export async function requestCompOff(_: Result, fd: FormData): Promise<Result> {
   const isHoliday = (await holidaysBetween(workedDate, workedDate, user.locationId)).length > 0;
   if (!isHoliday && dayWeight(workedDate, shift) === 1) return { error: "Comp-off can only be requested for a holiday or weekly-off you worked on." };
   const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: workedDate } } });
-  if (!att) return { error: "No attendance is recorded on that date. Regularize it first." };
+  if (!att || att.status === "ABSENT") return { error: "No completed attendance on that date (missing check-out). Regularize it first." };
   if (await db.compOff.findFirst({ where: { userId: user.id, workedDate, status: { in: ["PENDING", "APPROVED"] } } })) return { error: "A comp-off request already exists for that date." };
   const r = await db.compOff.create({ data: { userId: user.id, workedDate, duration, fromTime, toTime, expiryDate, reason: reason.slice(0, 500) } });
   await notifyApprover(user, `${user.name} requested a comp-off`, `Worked on ${workedDate}`);

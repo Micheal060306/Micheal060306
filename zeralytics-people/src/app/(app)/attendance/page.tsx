@@ -21,7 +21,7 @@ export default async function AttendanceSummary({ searchParams }: { searchParams
   const [days, shift] = await Promise.all([dayStatuses(me, start, end), shiftFor(me)]);
   const worked = days.reduce((a, d) => a + (d.att?.workMinutes ?? 0), 0);
   const expected = days.filter((d) => !["HOLIDAY", "WEEKOFF"].includes(d.status) && d.date <= today).reduce((a, d) => a + d.weight * shiftMinutes(shift), 0);
-  const present = days.filter((d) => d.att).length;
+  const present = days.filter((d) => d.att && d.status !== "ABSENT").length;
   const ticks = Array.from({ length: (AXIS_END - AXIS_START) / 60 + 1 }, (_, i) => AXIS_START + i * 60);
   const sS = hmToMin(shift.start), sE = hmToMin(shift.end);
 
@@ -51,7 +51,12 @@ export default async function AttendanceSummary({ searchParams }: { searchParams
                   {d.label && <div className="text-[11px] text-muted">{d.label}</div>}</div>
                 <div className="relative h-9 rounded-lg bg-canvas">
                   <div className="absolute inset-y-0 border-x border-dashed border-brand-200 bg-brand-50/50" style={{ left: pct(sS), width: `calc(${pct(sE)} - ${pct(sS)})` }} />
-                  {a ? (
+                  {a?.status === "ABSENT" ? (
+                    <span className="absolute inset-0 flex items-center justify-center gap-1 text-[11px] font-semibold text-red-500">
+                      Absent · checked in {fmtTime(a.checkInAt)} but no check-out ·
+                      <Link href={`/attendance/regularization?new=1&date=${d.date}`} className="underline">Regularize</Link>
+                    </span>
+                  ) : a ? (
                     <>
                       <div className={cx("absolute top-1/2 h-2.5 -translate-y-1/2 rounded-full", a.status === "LATE" ? "bg-amber-400" : a.status === "HALF_DAY" ? "bg-sky-500" : "bg-emerald-500")} style={{ left: pct(inM), width: `calc(${pct(Math.max(outM, inM + 5))} - ${pct(inM)})` }} />
                       <span className="absolute -top-0.5 -translate-x-1/2 text-[10px] font-semibold text-ink/70" style={{ left: pct(inM) }}>{fmtTime(a.checkInAt)}</span>
@@ -66,7 +71,7 @@ export default async function AttendanceSummary({ searchParams }: { searchParams
                 <div className="flex items-center justify-end gap-2">
                   {a?.checkInSelfie && <SelfieThumb k={a.checkInSelfie} size={26} />}
                   {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={15} /></a>}
-                  <span className="w-20 whitespace-nowrap text-right text-sm font-semibold">{a ? (a.checkOutAt ? fmtDuration(a.workMinutes) : "In") : "—"}</span>
+                  <span className="w-20 whitespace-nowrap text-right text-sm font-semibold">{a ? (a.checkOutAt ? fmtDuration(a.workMinutes) : a.status === "ABSENT" ? "0h" : "In") : "—"}</span>
                   {a && <Status s={a.status} />}
                 </div>
               </li>

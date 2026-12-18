@@ -42,7 +42,8 @@ export function MonthCalendar({ days, today }: { days: Day[]; today: string }) {
         {days.map((d) => {
           const weekend = d.status === "WEEKOFF";
           let text = "";
-          if (d.att) text = d.status === "HALF_DAY" ? `0.5 day Present · ${fmtDuration(d.att.workMinutes)}` : `Present · ${d.att.checkOutAt ? fmtDuration(d.att.workMinutes) : "in"}`;
+          if (d.att && d.status === "ABSENT") text = "Absent · no check-out";
+          else if (d.att) text = d.status === "HALF_DAY" ? `0.5 day Present · ${fmtDuration(d.att.workMinutes)}` : `Present · ${d.att.checkOutAt ? fmtDuration(d.att.workMinutes) : "in"}`;
           else if (d.status === "LEAVE") text = d.label;
           else if (d.status === "HOLIDAY") text = d.label;
           else if (d.status === "ABSENT") text = "Absent";

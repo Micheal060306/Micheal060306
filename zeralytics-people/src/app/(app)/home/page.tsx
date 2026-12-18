@@ -106,7 +106,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                     <div className="text-[11px] font-semibold uppercase text-muted">{DAY[weekday(d.date)]}</div>
                     <div className="font-display text-lg font-bold">{Number(d.date.slice(8))}</div>
                     <div className="mt-1 truncate text-[10px] font-semibold">
-                      {d.att ? <span className="text-emerald-600">{fmtDuration(d.att.workMinutes || 0) === "0h" && !d.att.checkOutAt ? "In" : fmtDuration(d.att.workMinutes)}</span>
+                      {d.att?.status === "ABSENT" ? <span className="text-red-500" title="No check-out">Absent</span> : d.att ? <span className="text-emerald-600">{fmtDuration(d.att.workMinutes || 0) === "0h" && !d.att.checkOutAt ? "In" : fmtDuration(d.att.workMinutes)}</span>
                         : d.status === "WEEKOFF" ? <span className="text-muted">Weekend</span>
                         : d.status === "HOLIDAY" ? <span className="text-amber-700">Holiday</span>
                         : d.status === "LEAVE" ? <span className="text-brand-600">Leave</span>

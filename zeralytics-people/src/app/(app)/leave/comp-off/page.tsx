@@ -18,7 +18,7 @@ export default async function CompOffPage({ searchParams }: { searchParams: Prom
     holidaysBetween(from, today, me.locationId),
   ]);
   const holSet = new Set(hol.map((h) => h.date));
-  const eligible = att.filter((a) => holSet.has(a.date) || dayWeight(a.date, shift) < 1);
+  const eligible = att.filter((a) => a.status !== "ABSENT").filter((a) => holSet.has(a.date) || dayWeight(a.date, shift) < 1);
   return (
     <div>
       <PageHeader title="Compensatory Request" subtitle="Worked on a holiday or weekly off? Request a comp-off credit. Unused credits lapse on their expiry date."

@@ -19,8 +19,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ key: strin
   let download: string | null = null;
   if (key.startsWith("photos/")) allowed = true;
   else if (key.startsWith("selfies/")) {
-    const att = await db.attendance.findFirst({ where: { OR: [{ checkInSelfie: key }, { checkOutSelfie: key }] }, include: { user: { select: { managerId: true } } } });
-    allowed = !!att && (isAdmin(me) || att.userId === me.id || att.user.managerId === me.id);
+    const atts = await db.attendance.findMany({ where: { OR: [{ checkInSelfie: key }, { checkOutSelfie: key }] }, select: { userId: true, user: { select: { managerId: true } } }, take: 500 });
+    allowed = atts.length > 0 && (isAdmin(me) || atts.some((a) => a.userId === me.id || a.user.managerId === me.id));
   } else if (key.startsWith("docs/")) {
     const f = await db.fileDoc.findFirst({ where: { key } });
     allowed = !!f && (f.scope === "ORG" || isAdmin(me) || f.departmentId === me.departmentId);

@@ -2,6 +2,7 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pendingCount } from "@/lib/approvals";
+import { markMissedCheckouts } from "@/lib/missed-checkout";
 
 function ago(d: Date) {
   const s = (Date.now() - d.getTime()) / 1000;
@@ -13,6 +14,7 @@ function ago(d: Date) {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  await markMissedCheckouts();
   const [notes, unread, pending] = await Promise.all([
     db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 12 }),
     db.notification.count({ where: { userId: user.id, read: false } }),

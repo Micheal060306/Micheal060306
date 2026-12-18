@@ -145,6 +145,9 @@ async function main() {
       }) });
     }
   }
+  // Arun forgot to check out on his last working day: the missed-checkout rule marks it absent on first page load
+  const forgot = await db.attendance.findFirst({ where: { userId: team[1].id }, orderBy: { date: "desc" } });
+  if (forgot) await db.attendance.update({ where: { id: forgot.id }, data: { checkOutAt: null, checkOutSelfie: null, checkOutLat: null, checkOutLng: null, workMinutes: 0, status: "PRESENT" } });
   // someone worked last Sunday → eligible for comp-off
   const lastSunday = addDays(today, -((new Date(today + "T00:00:00Z").getUTCDay() || 7)));
   await db.attendance.create({ data: { userId: team[0].id, date: lastSunday, checkInAt: at(lastSunday, "11:00"), checkOutAt: at(lastSunday, "16:00"), workMinutes: 300, source: "MOBILE", checkInSelfie: "selfies/seed/selfie-0.jpg" } });
