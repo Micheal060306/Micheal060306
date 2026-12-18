@@ -21,7 +21,8 @@ export default function LoginPage() {
             <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-300">People</div>
           </div>
         </div>
-        <div className="relative mt-auto max-w-lg">
+        <Image src="/zera.webp" alt="Zera, the Zeralytics mascot" width={150} height={204} priority className="zera-float pointer-events-none absolute right-10 top-14 hidden drop-shadow-[0_24px_30px_rgba(0,0,0,.45)] xl:block" />
+        <div className="relative mt-auto max-w-md">
           <h1 className="font-display text-4xl font-bold leading-tight">
             Your workday, <span className="text-sun-400">verified</span> and <span className="text-brand-300">planned</span>.
           </h1>

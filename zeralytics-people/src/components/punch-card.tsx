@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { Fingerprint, LogOut, CheckCircle2, MapPin } from "lucide-react";
 import { PunchFlow } from "./punch-flow";
 import { Avatar, cx } from "./ui";
+import { ZeraMoment } from "./zera-moment";
 
-type FlowProps = Omit<ComponentProps<typeof PunchFlow>, "mode" | "onClose">;
+type FlowProps = Omit<ComponentProps<typeof PunchFlow>, "mode" | "onClose" | "onSuccess">;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Profile card with live status, running timer since check-in and the Check-in / Check-out button. */
@@ -14,6 +15,13 @@ export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow 
 }) {
   const [now, setNow] = useState<number | null>(null);
   const [open, setOpen] = useState<null | "in" | "out">(null);
+  const [moment, setMoment] = useState<null | { mode: "in" | "out"; detail: string }>(null);
+  const endMoment = useCallback(() => setMoment(null), []);
+  const onPunched = (mode: "in" | "out") => {
+    if (mode === "in") return setMoment({ mode, detail: "You're checked in. Your plan for today is saved. Let's make it count!" });
+    const mins = checkInAt ? Math.max(0, Math.round((Date.now() - new Date(checkInAt).getTime()) / 60000)) : 0;
+    setMoment({ mode, detail: `You worked ${Math.floor(mins / 60)}h ${mins % 60}m today. Rest well, see you tomorrow!` });
+  };
   useEffect(() => { setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const secs = state === "in" && checkInAt && now ? Math.max(0, Math.floor((now - new Date(checkInAt).getTime()) / 1000)) : 0;
   const timer = `${pad(Math.floor(secs / 3600))}:${pad(Math.floor(secs / 60) % 60)}:${pad(secs % 60)}`;
@@ -42,7 +50,8 @@ export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow 
           {state === "out" && <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 py-3 text-sm font-semibold text-emerald-700"><CheckCircle2 size={18} /> Checked out</div>}
         </div>
       </div>
-      {open && <PunchFlow mode={open} onClose={() => setOpen(null)} {...flow} />}
+      {open && <PunchFlow mode={open} onClose={() => setOpen(null)} onSuccess={onPunched} {...flow} />}
+      {moment && <ZeraMoment mode={moment.mode} name={user.name} detail={moment.detail} onDone={endMoment} />}
     </div>
   );
 }

@@ -56,9 +56,9 @@ async function getLocation(): Promise<Loc> {
   );
 }
 
-export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries, onClose }: {
+export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries, onClose, onSuccess }: {
   mode: "in" | "out"; office: Office; projects: Project[]; shift: { start: string; end: string }; slotMinutes: number;
-  entries: Entry[]; onClose: () => void;
+  entries: Entry[]; onClose: () => void; onSuccess?: (mode: "in" | "out") => void;
 }) {
   const router = useRouter();
   const steps = mode === "in" ? ["Location", "Selfie", "Plan your day"] : ["Location", "Selfie", "Close your day"];
@@ -94,6 +94,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
     if ("error" in res && res.error) { setError(res.error); return; }
     router.refresh();
     onClose();
+    onSuccess?.(mode);
   }
 
   const canNext = step === 0 ? !!loc : step === 1 ? !!selfie : mode === "in" ? plan.length > 0 : true;

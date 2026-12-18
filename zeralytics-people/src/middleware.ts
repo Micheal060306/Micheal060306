@@ -8,4 +8,4 @@ export async function middleware(req: NextRequest) {
   if (ok && (isLogin || req.nextUrl.pathname === "/")) return NextResponse.redirect(new URL("/home", req.url));
   return NextResponse.next();
 }
-export const config = { matcher: ["/((?!_next|favicon.png|logo.webp|api/health).*)"] };
+export const config = { matcher: ["/((?!_next|favicon.png|logo.webp|logo.png|zera.webp|api/health).*)"] };
