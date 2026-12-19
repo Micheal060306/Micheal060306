@@ -41,6 +41,9 @@ export async function saveTask(_: Result, fd: FormData): Promise<Result> {
   } else {
     await db.task.create({ data: { ...data, createdById: me.id } });
     if (assigneeId !== me.id) await notify(assigneeId, `${me.name} assigned you a task`, title, "/tasks");
+    const who = await db.user.findUnique({ where: { id: assigneeId } });
+    const { runWorkflows } = await import("@/lib/workflows");
+    if (who) await runWorkflows("TASK_CREATED", { subjectId: who.id, subjectName: who.name, managerId: who.managerId, actorId: me.id, text: title });
   }
   revalidatePath("/tasks", "layout");
   return { ok: true, message: "Task saved." };
@@ -70,7 +73,7 @@ export async function submitResignation(_: Result, fd: FormData): Promise<Result
   if (await db.exitRequest.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] } } })) return { error: "You already have an active resignation request." };
   const r = await db.exitRequest.create({ data: { userId: user.id, reason, requestedLwd, comments: str(fd, "comments").slice(0, 2000) } });
   await notifyAdmins(`${user.name} submitted a resignation`, `Proposed last day ${requestedLwd}`, "/home/approvals");
-  await notify(user.managerId, `${user.name} submitted a resignation`, `Proposed last day ${requestedLwd}`, "/admin/offboarding");
+  await notify(user.managerId, `${user.name} submitted a resignation`, `Proposed last day ${requestedLwd}`, "/operations/offboarding");
   await audit(user, "create", "ExitRequest", r.id);
   revalidatePath("/offboarding");
   return { ok: true, message: "Resignation submitted to HR." };

@@ -1,5 +1,7 @@
 // Demo data for Zeralytics People. Run with: npm run db:seed  (wipes and recreates everything)
 import { PrismaClient } from "@prisma/client";
+import { encryptJson } from "../src/lib/crypto";
+import { startOnboarding } from "../src/lib/onboarding";
 import bcrypt from "bcryptjs";
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -17,10 +19,11 @@ const LETTERS = {
 };
 
 async function main() {
+  try { process.loadEnvFile(); } catch { /* no .env: the app falls back the same way */ }
   const today = key(new Date());
   const year = Number(today.slice(0, 4));
   // wipe (children first)
-  for (const m of ["like", "comment", "post", "notification", "auditLog", "announcementAck", "announcement", "fileAck", "fileDoc", "task", "checklist",
+  for (const m of ["workflowRun", "workflow", "dataJob", "candidate", "onboardingProcess", "employeeSensitive", "designation", "like", "comment", "post", "notification", "auditLog", "announcementAck", "announcement", "fileAck", "fileDoc", "task", "checklist",
     "letterRequest", "letterTemplate", "exitRequest", "timeLog", "timesheet", "job", "project", "attendance", "regularization", "hourlyPermission",
     "compOff", "leaveRequest", "leaveCredit", "leaveBalance", "leaveType", "holiday", "setting"] as const) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -163,6 +166,27 @@ async function main() {
   await db.hourlyPermission.create({ data: { userId: team[2].id, date: nextWorkday(today), fromTime: "16:30", toTime: "18:30", minutes: 120, reason: "Bank visit" } });
   await db.compOff.create({ data: { userId: team[0].id, workedDate: lastSunday, duration: 0.5, fromTime: "11:00", toTime: "16:00", expiryDate: addDays(lastSunday, 90), reason: "Weekend campaign launch" } });
   await db.letterRequest.create({ data: { userId: team[3].id, type: "ADDRESS_PROOF", data: JSON.stringify({ reason: "Bank account / loan", purpose: "The Manager, HDFC Bank, Anna Nagar", address: "12, 3rd Street, Anna Nagar, Chennai 600040", addressChanged: "No" }) } });
+
+  // ── HR panel (spec v2) demo data ──
+  for (const [name, level] of [["Founder & CEO", 1], ["HR Manager", 3], ["Marketing Lead", 3], ["SEO Analyst", 5], ["Social Media Executive", 5], ["UI/UX Designer", 5], ["Full-Stack Developer", 5], ["Content Writer (Intern)", 8]] as const)
+    await db.designation.create({ data: { name, level } });
+  await db.user.update({ where: { id: team[0].id }, data: { firstName: "Priya", lastName: "Sundar", biometricId: "1003", maritalStatus: "Single", personalEmail: "priya.s@example.com", sourceOfHire: "Referral", addedBy: "Meena Lakshmi" } });
+  await db.employeeSensitive.create({ data: { userId: team[0].id, data: encryptJson({ pan: "ABCPS1234K", aadhaar: "123412341234", uan: "100200300400", bankName: "HDFC Bank", accountNo: "50100123456789", ifsc: "HDFC0001234", branch: "Anna Nagar" }) } });
+  // Nisha joined last week: onboarding in progress with HR partner Meena
+  await startOnboarding(team[4].id, hr.id);
+  const ob = await db.onboardingProcess.findUniqueOrThrow({ where: { userId: team[4].id } });
+  const obTasks = JSON.parse(ob.tasks) as { item: string; done: boolean }[]; obTasks[0].done = obTasks[1].done = true;
+  const obForms = JSON.parse(ob.forms) as { name: string; status: string }[]; obForms[0].status = "VERIFIED"; obForms[2].status = "SUBMITTED";
+  await db.onboardingProcess.update({ where: { id: ob.id }, data: { tasks: JSON.stringify(obTasks), forms: JSON.stringify(obForms) } });
+  // candidates: one invited, one has submitted the portal form
+  await db.candidate.create({ data: { firstName: "Rahul", lastName: "Dev", email: "rahul.dev@example.com", officialEmail: "rahul@zeralytics.in", departmentId: D["Development"], designation: "Full-Stack Developer", joinDate: addDays(today, 14), token: "demo-rahul-portal-link", hrPartnerId: hr.id } });
+  await db.candidate.create({ data: { firstName: "Keerthana", lastName: "S", email: "keerthana@example.com", officialEmail: "keerthana@zeralytics.in", departmentId: D["Design"], designation: "UI/UX Designer", joinDate: addDays(today, 7), token: "demo-keerthana-portal", hrPartnerId: hr.id, status: "SUBMITTED", submittedAt: new Date(), phone: "+91 9876500011",
+    sensitive: encryptJson({ pan: "BCDKS5678L", aadhaar: "567856785678", bankName: "ICICI Bank", accountNo: "001234567890", ifsc: "ICIC0000123" }) } });
+  // workflows
+  const wf = await db.workflow.create({ data: { name: "Welcome new joiners", trigger: "EMPLOYEE_CREATED", action: "CREATE_TASK", target: "Submit your joining documents", message: "Welcome {name}! Please upload your documents in the first week." } });
+  await db.workflowRun.create({ data: { workflowId: wf.id, status: "OK", detail: "Welcome Nisha Varghese! Please upload your documents in the first week." } });
+  await db.workflow.create({ data: { name: "Tell HR about approved resignations", trigger: "EXIT_APPROVED", action: "NOTIFY_HR", message: "{name}'s resignation was approved. Start clearances." } });
+  await db.dataJob.create({ data: { kind: "IMPORT", module: "Employees", fileName: "employees-batch-1.csv", rows: 6, errors: 1, log: "Row 8: duplicate Employee ID or email.", actorName: "Meena Lakshmi" } });
 
   console.log("Seeded. Sign in with admin@zeralytics.in / zera@123 (also hr@, manager@, priya@ …)");
 }

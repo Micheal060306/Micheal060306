@@ -34,9 +34,17 @@ export async function holidaysBetween(from: string, to: string, locationId: stri
   });
 }
 
+/** Exceptional working days: weekly-offs the organisation works on (Holiday rows with classification WORKING). */
+export async function workingDaysBetween(from: string, to: string, locationId: string | null) {
+  const rows = await db.holiday.findMany({ where: { date: { gte: from, lte: to }, classification: "WORKING", OR: [{ locationId: null }, ...(locationId ? [{ locationId }] : [])] } });
+  return new Set(rows.map((r) => r.date));
+}
+
 /** Expected working minutes for each date (0 for weekly-offs and holidays) */
 export async function expectedByDay(from: string, to: string, shift: ShiftLike, locationId: string | null) {
   const hol = new Set((await holidaysBetween(from, to, locationId)).map((h) => h.date));
+  const work = await workingDaysBetween(from, to, locationId);
   const full = shiftMinutes(shift);
-  return eachDay(from, to).map((d) => ({ date: d, weight: hol.has(d) ? 0 : dayWeight(d, shift), holiday: hol.has(d), minutes: hol.has(d) ? 0 : Math.round(dayWeight(d, shift) * full) }));
+  const w = (d: string) => (hol.has(d) ? 0 : work.has(d) ? 1 : dayWeight(d, shift));
+  return eachDay(from, to).map((d) => ({ date: d, weight: w(d), holiday: hol.has(d), minutes: Math.round(w(d) * full) }));
 }

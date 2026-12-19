@@ -80,6 +80,31 @@ model User {
   manager          User?       @relation("Reports", fields: [managerId], references: [id])
   reports          User[]      @relation("Reports")
   createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @default(now()) @updatedAt
+  addedBy          String      @default("")
+  modifiedBy       String      @default("")
+
+  // Extended profile (spec: Employee Information)
+  firstName        String      @default("")
+  lastName         String      @default("")
+  preferredName    String      @default("")
+  sourceOfHire     String      @default("") // DIRECT | REFERRAL | WEB | CAMPUS | AGENCY
+  maritalStatus    String      @default("")
+  aboutMe          String      @default("")
+  expertise        String      @default("")
+  workPhone        String      @default("")
+  extension        String      @default("")
+  seatingLocation  String      @default("")
+  tags             String      @default("")
+  personalEmail    String      @default("")
+  permanentAddress String      @default("")
+  onboardingStatus String      @default("COMPLETED") // IN_PROGRESS | COMPLETED
+  loginStatus      String      @default("ENABLED") // ENABLED | DISABLED | INVITED
+  biometricId      String      @default("")
+  inviteToken      String?     @unique
+  inviteExpires    DateTime?
+  sensitive        EmployeeSensitive?
+  onboarding       OnboardingProcess?
 
   attendance       Attendance[]
   timeLogs         TimeLog[]
@@ -168,6 +193,11 @@ model HourlyPermission {
 
 model LeaveType {
   id              String         @id @default(cuid())
+  unit            String         @default("DAY") // DAY | HOUR
+  description     String         @default("")
+  validFrom       String         @default("")
+  validTo         String         @default("")
+  policy          String         @default("{}") // JSON: entitlement, applicability, restrictions
   name            String
   code            String         @unique
   color           String         @default("#8B3DFF")
@@ -414,7 +444,9 @@ model ExitRequest {
   approverId    String?
   remark        String    @default("")
   checklist     String    @default("[]") // JSON [{item, done}]
-  exitInterview String    @default("")
+  exitInterview String    @default("") // JSON answers of the exit details form
+  exitType      String    @default("RESIGNATION") // RESIGNATION | TERMINATION
+  clearances    String    @default("[]") // JSON [{dept, done, by, at}]
   decidedAt     DateTime?
   createdAt     DateTime  @default(now())
 }
@@ -499,4 +531,85 @@ model AuditLog {
 model Setting {
   key   String @id
   value String
+}
+
+// ───────────── Spec v2: HR operations ─────────────
+
+/// Aadhaar, PAN, UAN and bank details, AES-256-GCM encrypted at rest (see src/lib/crypto.ts)
+model EmployeeSensitive {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      String // encrypted JSON
+  updatedAt DateTime @updatedAt
+}
+
+model Designation {
+  id    String @id @default(cuid())
+  name  String @unique
+  level Int    @default(1)
+}
+
+model Candidate {
+  id            String    @id @default(cuid())
+  firstName     String
+  lastName      String    @default("")
+  email         String
+  officialEmail String    @default("")
+  departmentId  String?
+  designation   String    @default("")
+  joinDate      String    @default("")
+  status        String    @default("INVITED") // INVITED | SUBMITTED | CONVERTED
+  token         String    @unique
+  sensitive     String    @default("") // encrypted JSON from the portal form
+  phone         String    @default("")
+  hrPartnerId   String?
+  userId        String?
+  submittedAt   DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+model OnboardingProcess {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hrPartnerId String?
+  status      String   @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
+  tasks       String   @default("[]") // JSON [{item, done}]
+  forms       String   @default("[]") // JSON [{name, status}]
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+}
+
+model DataJob {
+  id        String   @id @default(cuid())
+  kind      String // IMPORT | EXPORT
+  module    String
+  fileName  String   @default("")
+  rows      Int      @default(0)
+  errors    Int      @default(0)
+  log       String   @default("")
+  actorName String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model Workflow {
+  id        String        @id @default(cuid())
+  name      String
+  trigger   String // EMPLOYEE_CREATED | TASK_CREATED | LEAVE_DECIDED | EXIT_APPROVED
+  action    String // NOTIFY_HR | NOTIFY_SUBJECT | NOTIFY_MANAGER | CREATE_TASK | WEBHOOK
+  target    String        @default("") // webhook URL or task title
+  message   String        @default("")
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  runs      WorkflowRun[]
+}
+
+model WorkflowRun {
+  id         String   @id @default(cuid())
+  workflowId String
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  status     String // OK | FAILED
+  detail     String   @default("")
+  createdAt  DateTime @default(now())
 }

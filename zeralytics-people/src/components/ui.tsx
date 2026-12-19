@@ -80,11 +80,11 @@ export function Stat({ label, value, hint, accent = "brand", icon }: {
 }) {
   const bg = { brand: "bg-brand-50 text-brand-500", sun: "bg-sun-100 text-sun-600", green: "bg-emerald-50 text-emerald-600", red: "bg-red-50 text-red-500", blue: "bg-sky-50 text-sky-600" }[accent];
   return (
-    <div className="card flex items-start gap-4 p-5">
-      {icon && <span className={cx("flex h-11 w-11 items-center justify-center rounded-xl", bg)}>{icon}</span>}
+    <div className="card flex items-start gap-4 p-4 sm:p-5">
+      {icon && <span className={cx("hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:flex", bg)}>{icon}</span>}
       <div className="min-w-0">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
-        <div className="mt-1 font-display text-2xl font-bold">{value}</div>
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-xs">{label}</div>
+        <div className="mt-1 font-display text-xl font-bold sm:text-2xl">{value}</div>
         {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
       </div>
     </div>

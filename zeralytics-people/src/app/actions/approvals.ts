@@ -7,6 +7,7 @@ import { audit, notify } from "@/lib/notify";
 import { isAdmin } from "@/lib/roles";
 import { shiftFor } from "@/lib/shift";
 import { hmToMin } from "@/lib/time";
+import { approvalRoute, getSettings } from "@/lib/settings";
 
 export type Kind = "LEAVE" | "COMPOFF" | "REGULARIZATION" | "PERMISSION" | "TIMESHEET" | "LETTER" | "EXIT";
 const HR_ONLY: Kind[] = ["LETTER", "EXIT"];
@@ -38,7 +39,8 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
   const r = await load(kind, id);
   if (!r || r.status !== "PENDING") return { error: "This request is no longer pending." };
   const admin = isAdmin(me);
-  if (HR_ONLY.includes(kind) && !admin) return { error: "Only HR can decide this request." };
+  const route = approvalRoute(await getSettings());
+  if ((HR_ONLY.includes(kind) || route[kind] === "HR") && !admin) return { error: "Only HR can decide this request." };
   if (!admin && r.user.managerId !== me.id) return { error: "You are not the approver for this request." };
   if (r.userId === me.id && me.role !== "SUPER_ADMIN") return { error: "You can't approve your own request." };
   const common = { status: decision, approverId: me.id, decidedAt: new Date(), remark: remark.slice(0, 500) };
@@ -82,10 +84,15 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
     case "EXIT": {
       const ex = (await db.exitRequest.findUnique({ where: { id } }))!;
       const checklist = JSON.stringify(["Return laptop & ID card", "Knowledge transfer to team", "Remove email & tool access", "Exit interview", "Full & final settlement", "Issue relieving & experience letter"].map((item) => ({ item, done: false })));
-      await db.exitRequest.update({ where: { id }, data: { ...common, approvedLwd: approved ? ex.requestedLwd : null, checklist: approved ? checklist : ex.checklist } });
+      const clearances = JSON.stringify(["IT assets", "Finance", "HR", "Reporting manager"].map((dept) => ({ dept, done: false, by: "", at: "" })));
+      await db.exitRequest.update({ where: { id }, data: { ...common, approvedLwd: approved ? ex.requestedLwd : null, checklist: approved ? checklist : ex.checklist, clearances: approved ? clearances : ex.clearances } });
       if (approved) await db.user.update({ where: { id: ex.userId }, data: { exitDate: new Date(ex.requestedLwd + "T00:00:00Z") } });
       break;
     }
+  }
+  if (kind === "LEAVE" || (kind === "EXIT" && approved)) {
+    const { runWorkflows } = await import("@/lib/workflows");
+    await runWorkflows(kind === "LEAVE" ? "LEAVE_DECIDED" : "EXIT_APPROVED", { subjectId: r.userId, subjectName: r.user.name, managerId: r.user.managerId, actorId: me.id, text: `${label[kind]} ${decision.toLowerCase()}` });
   }
   await notify(r.userId, `Your ${label[kind]} was ${approved ? "approved" : "rejected"}`, remark ? `${me.name}: ${remark}` : `By ${me.name}`, link[kind]);
   await audit(me, decision.toLowerCase(), kind, id, remark);

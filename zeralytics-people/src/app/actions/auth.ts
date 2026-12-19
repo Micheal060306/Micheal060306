@@ -12,6 +12,8 @@ export async function login(_: Result, fd: FormData): Promise<Result> {
   const user = await db.user.findUnique({ where: { email } });
   if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash)))
     return { error: "Invalid email or password" };
+  if (user.loginStatus === "DISABLED") return { error: "Your sign-in has been disabled. Contact HR." };
+  if (user.loginStatus === "INVITED") return { error: "Accept your invitation first: use the link HR shared with you." };
   const jar = await cookies();
   jar.set(COOKIE, await signSession(user.id), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,

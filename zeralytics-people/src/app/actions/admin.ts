@@ -8,6 +8,11 @@ import { audit, notify } from "@/lib/notify";
 import { saveSettings, DEFAULT_SETTINGS } from "@/lib/settings";
 import { saveUpload } from "@/lib/storage";
 import type { Result } from "./types";
+import { randomBytes } from "crypto";
+import { cleanSensitive, encryptJson } from "@/lib/crypto";
+import { runWorkflows } from "@/lib/workflows";
+import { startOnboarding } from "@/lib/onboarding";
+import { parseClearances, parseExitDetails } from "@/lib/exit";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const num = (fd: FormData, k: string) => Number(fd.get(k));
@@ -24,35 +29,63 @@ async function assignChecklistTo(checklistId: string, userId: string, createdByI
 export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
   const id = str(fd, "id");
+  const firstName = str(fd, "firstName"), lastName = str(fd, "lastName");
+  const name = str(fd, "name") || [firstName, lastName].filter(Boolean).join(" ");
   const data = {
-    empCode: str(fd, "empCode"), name: str(fd, "name"), email: str(fd, "email").toLowerCase(),
+    empCode: str(fd, "empCode"), name, firstName, lastName, preferredName: str(fd, "preferredName"), email: str(fd, "email").toLowerCase(),
     role: str(fd, "role") || "EMPLOYEE", designation: str(fd, "designation"), phone: str(fd, "phone"),
     joinDate: new Date(str(fd, "joinDate") + "T00:00:00Z"), employeeType: str(fd, "employeeType") || "PERMANENT",
-    dob: str(fd, "dob") || null, gender: str(fd, "gender"),
+    dob: str(fd, "dob") || null, gender: str(fd, "gender"), maritalStatus: str(fd, "maritalStatus"), sourceOfHire: str(fd, "sourceOfHire"),
     departmentId: str(fd, "departmentId") || null, locationId: str(fd, "locationId") || null, shiftId: str(fd, "shiftId") || null,
-    managerId: str(fd, "managerId") || null, active: id ? fd.get("active") === "on" : true,
+    managerId: str(fd, "managerId") || null,
+    aboutMe: str(fd, "aboutMe").slice(0, 1000), expertise: str(fd, "expertise").slice(0, 300), workPhone: str(fd, "workPhone"), extension: str(fd, "extension"),
+    seatingLocation: str(fd, "seatingLocation"), tags: str(fd, "tags").slice(0, 200), personalEmail: str(fd, "personalEmail").toLowerCase(),
+    address: str(fd, "address").slice(0, 500), permanentAddress: str(fd, "permanentAddress").slice(0, 500),
+    emergencyName: str(fd, "emergencyName"), emergencyPhone: str(fd, "emergencyPhone"), biometricId: str(fd, "biometricId"),
+    exitDate: str(fd, "exitDate") ? new Date(str(fd, "exitDate") + "T00:00:00Z") : null,
+    active: id ? str(fd, "status") !== "EXITED" : true,
+    modifiedBy: me.name,
   };
   if (!data.empCode || !data.name || !data.email) return { error: "Employee ID, name and email are required." };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) return { error: "Enter a valid work email." };
   if (isNaN(data.joinDate.getTime())) return { error: "Date of joining is required." };
   if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "EMPLOYEE"].includes(data.role)) return { error: "Invalid role." };
   if (data.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can grant super admin." };
   if (id && data.managerId === id) return { error: "An employee can't report to themselves." };
+  const sens = cleanSensitive(fd);
+  if ("error" in sens) return { error: sens.error };
   const password = str(fd, "password");
-  if (!id && password.length < 8) return { error: "Set an initial password of at least 8 characters." };
+  const invite = !id && fd.get("invite") === "on";
+  if (!id && !invite && password.length < 8) return { error: "Set an initial password of at least 8 characters, or send an invitation instead." };
+  if (password && password.length < 8) return { error: "Passwords must be at least 8 characters." };
   try {
     if (id) {
+      const before = await db.user.findUniqueOrThrow({ where: { id } });
+      if (before.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can edit a super admin." };
       await db.user.update({ where: { id }, data: { ...data, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) } });
-      await audit(me, "update", "Employee", id, data.empCode);
+      if (fd.get("sensitiveTouched") === "1") await db.employeeSensitive.upsert({ where: { userId: id }, create: { userId: id, data: encryptJson(sens.value) }, update: { data: encryptJson(sens.value) } });
+      const changed = (Object.keys(data) as (keyof typeof data)[]).filter((k) => k !== "modifiedBy" && String(before[k as keyof typeof before] ?? "") !== String(data[k] ?? ""));
+      await audit(me, "update", "Employee", id, `${data.empCode}: ${changed.join(", ") || "no field changes"}${fd.get("sensitiveTouched") === "1" ? " + identity/bank details" : ""}`);
     } else {
-      const u = await db.user.create({ data: { ...data, passwordHash: await bcrypt.hash(password, 10) } });
+      const token = invite ? randomBytes(24).toString("base64url") : null;
+      const u = await db.user.create({ data: {
+        ...data, addedBy: me.name, passwordHash: await bcrypt.hash(password || randomBytes(18).toString("base64url"), 10),
+        loginStatus: invite ? "INVITED" : "ENABLED", inviteToken: token, inviteExpires: token ? new Date(Date.now() + 7 * 86400000) : null,
+        onboardingStatus: fd.get("startOnboarding") === "on" ? "IN_PROGRESS" : "COMPLETED",
+      } });
+      if (Object.keys(sens.value).length) await db.employeeSensitive.create({ data: { userId: u.id, data: encryptJson(sens.value) } });
+      if (fd.get("startOnboarding") === "on") await startOnboarding(u.id, me.id);
       for (const c of await db.checklist.findMany({ where: { assignOnJoin: true } })) await assignChecklistTo(c.id, u.id, me.id);
       await audit(me, "create", "Employee", u.id, data.empCode);
+      await runWorkflows("EMPLOYEE_CREATED", { subjectId: u.id, subjectName: u.name, managerId: u.managerId, actorId: me.id, text: `${u.designation} joining ${data.joinDate.toISOString().slice(0, 10)}` });
+      revalidatePath("/", "layout");
+      return { ok: true, message: token ? `Employee added. Invitation link (valid 7 days): /invite/${token}` : "Employee added. Onboarding checklists were assigned." };
     }
   } catch (e) {
     const u = uniqueErr(e, "Employee ID or email already exists."); if (u) return u; throw e;
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: id ? "Employee updated." : "Employee added. Onboarding checklists were assigned." };
+  return { ok: true, message: "Employee updated." };
 }
 
 export async function upsertShift(_: Result, fd: FormData): Promise<Result> {
@@ -84,34 +117,6 @@ export async function upsertLocation(_: Result, fd: FormData): Promise<Result> {
   return { ok: true, message: "Location saved." };
 }
 
-export async function saveOrgSettings(_: Result, fd: FormData): Promise<Result> {
-  const me = await requireAdmin();
-  const vals: Record<string, string> = {};
-  for (const k of Object.keys(DEFAULT_SETTINGS)) if (fd.has(k)) vals[k] = str(fd, k);
-  await saveSettings(vals);
-  await audit(me, "update", "Settings", "", Object.keys(vals).join(","));
-  revalidatePath("/", "layout");
-  return { ok: true, message: "Settings saved." };
-}
-
-export async function upsertLeaveType(_: Result, fd: FormData): Promise<Result> {
-  const me = await requireAdmin();
-  const id = str(fd, "id");
-  const data = {
-    name: str(fd, "name"), code: str(fd, "code").toUpperCase(), color: str(fd, "color") || "#8B3DFF",
-    quarterlyCredit: num(fd, "quarterlyCredit") || 0, maxBalance: num(fd, "maxBalance") || 0,
-    carryForward: fd.get("carryForward") === "on", paid: fd.get("paid") === "on", isCompOff: fd.get("isCompOff") === "on",
-    active: id ? fd.get("active") === "on" : true,
-  };
-  if (!data.name || !data.code) return { error: "Name and code are required." };
-  if (data.quarterlyCredit < 0 || data.maxBalance < 0) return { error: "Values can't be negative." };
-  try { if (id) await db.leaveType.update({ where: { id }, data }); else await db.leaveType.create({ data }); }
-  catch (e) { const u = uniqueErr(e, "That code is already used."); if (u) return u; throw e; }
-  await audit(me, id ? "update" : "create", "LeaveType", id, data.code);
-  revalidatePath("/", "layout");
-  return { ok: true, message: "Leave type saved." };
-}
-
 export async function runQuarterCredit(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
   const year = num(fd, "year"), quarter = num(fd, "quarter");
@@ -126,7 +131,8 @@ export async function addHoliday(_: Result, fd: FormData): Promise<Result> {
   await requireAdmin();
   const date = str(fd, "date"), name = str(fd, "name");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !name) return { error: "Date and name are required." };
-  const data = { date, name, classification: str(fd, "classification") === "RESTRICTED" ? "RESTRICTED" : "HOLIDAY", locationId: str(fd, "locationId") || null };
+  const cls = str(fd, "classification");
+  const data = { date, name, classification: cls === "RESTRICTED" || cls === "WORKING" ? cls : "HOLIDAY", locationId: str(fd, "locationId") || null };
   await db.holiday.upsert({ where: { date_name: { date, name } }, create: data, update: data });
   revalidatePath("/", "layout");
   return { ok: true, message: "Holiday saved." };
@@ -258,7 +264,7 @@ export async function toggleExitItem(id: string, index: number) {
   if (list[index]) list[index].done = !list[index].done;
   await db.exitRequest.update({ where: { id }, data: { checklist: JSON.stringify(list) } });
   await audit(me, "update", "ExitChecklist", id, list[index]?.item);
-  revalidatePath("/admin/offboarding");
+  revalidatePath("/operations/offboarding");
 }
 export async function completeExit(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
@@ -267,7 +273,10 @@ export async function completeExit(_: Result, fd: FormData): Promise<Result> {
   if (ex.status !== "APPROVED") return { error: "Only approved resignations can be completed." };
   const list = JSON.parse(ex.checklist) as { done: boolean }[];
   if (list.some((i) => !i.done)) return { error: "Finish every checklist item first." };
-  await db.exitRequest.update({ where: { id }, data: { status: "COMPLETED", exitInterview: str(fd, "exitInterview").slice(0, 3000) } });
+  if (parseClearances(ex.clearances).some((c) => !c.done)) return { error: "Every department must give clearance first (Offboarding → Clearances)." };
+  const notes = str(fd, "exitInterview").slice(0, 3000);
+  const details = { ...parseExitDetails(ex.exitInterview), ...(notes ? { notes } : {}) };
+  await db.exitRequest.update({ where: { id }, data: { status: "COMPLETED", exitInterview: JSON.stringify(details) } });
   await db.user.update({ where: { id: ex.userId }, data: { active: false } });
   await audit(me, "complete", "ExitRequest", id);
   revalidatePath("/", "layout");

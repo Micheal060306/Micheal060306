@@ -11,6 +11,7 @@ import { mapsLink } from "@/lib/geo";
 import { addDays, dateKey, fmtDate, fmtDuration, fmtTime, weekday } from "@/lib/time";
 import { PunchCard, ShiftCountdown } from "@/components/punch-card";
 import { Wall } from "@/components/wall";
+import { InstallBanner } from "@/components/install-app";
 import { Avatar, Card, Empty, Status, cx } from "@/components/ui";
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -37,6 +38,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const planned = logs.filter((l) => l.planned);
 
   return (
+    <>
+    <InstallBanner />
     <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
       <div className="space-y-5">
         <PunchCard
@@ -135,6 +138,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         )}
       </div>
     </div>
+    </>
   );
 }
 

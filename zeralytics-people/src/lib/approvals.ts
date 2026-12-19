@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { isAdmin } from "./roles";
+import { approvalRoute, getSettings } from "./settings";
 import { fmtDate, fmtDuration } from "./time";
 import type { Kind } from "@/app/actions/approvals";
 
@@ -35,6 +36,7 @@ export async function approvalsFor(me: { id: string; role: string }, status: "PE
   const base = (kind: Kind, r: { id: string; userId: string; status: string; createdAt: Date; user: { name: string; photo: string | null; empCode: string } }) => ({
     kind, id: r.id, userId: r.userId, name: r.user.name, photo: r.user.photo, empCode: r.user.empCode, status: r.status, createdAt: r.createdAt,
   });
+  const route = approvalRoute(await getSettings());
   const items: ApprovalItem[] = [
     ...leave.map((r) => ({ ...base("LEAVE", r), title: r.leaveType.name, color: r.leaveType.color, detail: `${range(r.fromDate, r.toDate)} · ${r.days} day(s)${r.session !== "FULL" ? ` · ${r.session === "FIRST_HALF" ? "1st" : "2nd"} half` : ""}`, reason: r.reason })),
     ...comp.map((r) => ({ ...base("COMPOFF", r), title: "Comp-off", detail: `Worked ${fmtDate(r.workedDate)} (${r.fromTime}–${r.toTime}) · ${r.duration === 1 ? "Full day" : "Half day"} · expires ${fmtDate(r.expiryDate)}`, reason: r.reason })),
@@ -47,7 +49,7 @@ export async function approvalsFor(me: { id: string; role: string }, status: "PE
     }),
     ...exits.map((r) => ({ ...base("EXIT", r), title: "Resignation", detail: `Proposed last day ${fmtDate(r.requestedLwd)}`, reason: `${r.reason}${r.comments ? ` — ${r.comments}` : ""}` })),
   ];
-  return items.filter((i) => i.userId !== me.id || me.role === "SUPER_ADMIN").sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return items.filter((i) => (i.userId !== me.id || me.role === "SUPER_ADMIN") && (admin || route[i.kind] !== "HR")).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 export async function pendingCount(me: { id: string; role: string }) {

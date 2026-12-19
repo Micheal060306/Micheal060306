@@ -16,7 +16,7 @@ export default async function Holidays({ searchParams }: { searchParams: Promise
   const year = Number(sp.year) || Number(today.slice(0, 4));
   const loc = sp.loc ?? me.locationId ?? "";
   const locations = await db.location.findMany({ orderBy: { name: "asc" } });
-  const list = await db.holiday.findMany({ where: { date: { startsWith: String(year) }, ...(loc ? { OR: [{ locationId: null }, { locationId: loc }] } : {}) }, include: { location: true }, orderBy: { date: "asc" } });
+  const list = await db.holiday.findMany({ where: { date: { startsWith: String(year) }, classification: { not: "WORKING" }, ...(loc ? { OR: [{ locationId: null }, { locationId: loc }] } : {}) }, include: { location: true }, orderBy: { date: "asc" } });
   return (
     <div>
       <PageHeader title={`Holidays ${year}`} subtitle="Restricted holidays are optional — apply leave to take one."

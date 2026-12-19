@@ -9,7 +9,7 @@ export function LeaveFields({ types, today }: { types: { id: string; name: strin
     <>
       <Field label="Leave type">
         <select name="leaveTypeId" className="input" required>
-          {types.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.available} day(s) available</option>)}
+          {types.map((t) => <option key={t.id} value={t.id}>{t.name}{Number.isFinite(t.available) ? ` — ${t.available} day(s) available` : ""}</option>)}
         </select>
       </Field>
       <Row>

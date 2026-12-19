@@ -20,7 +20,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
   const [balances, requests, holidays, credits] = await Promise.all([
     balancesFor(me.id, year),
     db.leaveRequest.findMany({ where: { userId: me.id, fromDate: { startsWith: String(year) } }, include: { leaveType: true }, orderBy: { fromDate: "desc" } }),
-    db.holiday.findMany({ where: { date: { gte: today, startsWith: String(year) }, OR: [{ locationId: null }, { locationId: me.locationId }] }, orderBy: { date: "asc" }, take: 6 }),
+    db.holiday.findMany({ where: { date: { gte: today, startsWith: String(year) }, classification: { not: "WORKING" }, OR: [{ locationId: null }, { locationId: me.locationId }] }, orderBy: { date: "asc" }, take: 6 }),
     db.leaveCredit.findMany({ where: { userId: me.id, year }, include: { leaveType: true }, orderBy: { quarter: "asc" } }),
   ]);
   const upcoming = requests.filter((r) => r.toDate >= today && ["PENDING", "APPROVED"].includes(r.status)).reverse();

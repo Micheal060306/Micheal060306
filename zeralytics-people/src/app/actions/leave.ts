@@ -5,12 +5,18 @@ import { requireUser } from "@/lib/auth";
 import { balancesFor, countLeaveDays } from "@/lib/leave";
 import { audit, notifyApprover } from "@/lib/notify";
 import { dateKey } from "@/lib/time";
+import { isAdmin } from "@/lib/roles";
+import { applicable, checkRequest, parsePolicy } from "@/lib/policy";
 import type { Result } from "./types";
 
 const D = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
-  const user = await requireUser();
+  const me = await requireUser();
+  const onBehalf = String(fd.get("userId") || "");
+  if (onBehalf && !isAdmin(me)) return { error: "Only HR can apply leave for someone else." };
+  const user = onBehalf ? await db.user.findFirst({ where: { id: onBehalf, active: true } }) : me;
+  if (!user) return { error: "Choose an employee." };
   const leaveTypeId = String(fd.get("leaveTypeId") || "");
   const fromDate = String(fd.get("fromDate") || "");
   const session = String(fd.get("session") || "FULL");
@@ -22,19 +28,30 @@ export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
   if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) return { error: "A request can't span two calendar years — split it." };
   const type = await db.leaveType.findFirst({ where: { id: leaveTypeId, active: true } });
   if (!type) return { error: "Choose a leave type." };
-  const days = await countLeaveDays(user, fromDate, toDate, session);
+  const policy = parsePolicy(type.policy);
+  if (!applicable(policy, user)) return { error: `${type.name} doesn't apply to ${onBehalf ? "this employee" : "you"}.` };
+  const days = await countLeaveDays(user, fromDate, toDate, session, policy.sandwich);
+  const ruleErr = checkRequest(policy, { fromDate, toDate, session, days, today: dateKey(), byAdmin: !!onBehalf });
+  if (ruleErr) return { error: ruleErr };
   if (days <= 0) return { error: "Those dates are all holidays or weekly-offs." };
   const overlap = await db.leaveRequest.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { lte: toDate }, toDate: { gte: fromDate } } });
   if (overlap) return { error: "You already have a leave request covering some of these dates." };
   if (type.paid) {
     const b = (await balancesFor(user.id, Number(fromDate.slice(0, 4)))).find((x) => x.type.id === type.id)!;
     const available = b.available - b.pending;
-    if (days > available) return { error: `Insufficient ${type.name} balance: ${available} day(s) available, ${days} requested.` };
+    if (days > available && policy.exceed === "BLOCK") return { error: `Insufficient ${type.name} balance: ${available} day(s) available, ${days} requested.` };
   }
   const r = await db.leaveRequest.create({ data: { userId: user.id, leaveTypeId: type.id, fromDate, toDate, session, days, reason: reason.slice(0, 1000) } });
-  await notifyApprover(user, `${user.name} applied for ${type.name}`, `${fromDate}${toDate !== fromDate ? ` – ${toDate}` : ""} · ${days} day(s)`);
-  await audit(user, "create", "LeaveRequest", r.id, `${type.code} ${fromDate}..${toDate}`);
-  revalidatePath("/leave", "layout");
+  await audit(me, "create", "LeaveRequest", r.id, `${type.code} ${fromDate}..${toDate}${onBehalf ? ` for ${user.name}` : ""}`);
+  if (onBehalf && fd.get("approveNow") === "on") {
+    const { decide } = await import("./approvals");
+    const res = await decide("LEAVE", r.id, "APPROVED", "Added by HR");
+    if ("error" in res && res.error) return { error: res.error };
+    revalidatePath("/", "layout");
+    return { ok: true, message: `Leave of ${days} day(s) added and approved for ${user.name}.` };
+  }
+  await notifyApprover(user, `${user.name} ${onBehalf ? "has a leave request added by HR" : `applied for ${type.name}`}`, `${fromDate}${toDate !== fromDate ? ` – ${toDate}` : ""} · ${days} day(s)`);
+  revalidatePath("/", "layout");
   return { ok: true, message: `Leave request for ${days} day(s) submitted.` };
 }
 

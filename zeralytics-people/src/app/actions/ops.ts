@@ -1,0 +1,452 @@
+"use server";
+import bcrypt from "bcryptjs";
+import { randomBytes } from "crypto";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth";
+import { decryptJson, encryptJson, cleanSensitive, type Sensitive } from "@/lib/crypto";
+import { getOrCreateBalance } from "@/lib/leave";
+import { audit, notify, notifyAdmins } from "@/lib/notify";
+import { startOnboarding, type Form, type Step } from "@/lib/onboarding";
+import { EXIT_QUESTIONS, parseClearances } from "@/lib/exit";
+import { DEFAULT_POLICY, type LeavePolicy } from "@/lib/policy";
+import { saveSettings, type Settings } from "@/lib/settings";
+import { shiftFor } from "@/lib/shift";
+import { dateKey, hmToMin } from "@/lib/time";
+import { runWorkflows, safeWebhook, TRIGGERS, ACTIONS } from "@/lib/workflows";
+import { decide, type Kind } from "./approvals";
+import type { Result } from "./types";
+
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const num = (fd: FormData, k: string) => Number(fd.get(k));
+const D = /^\d{4}-\d{2}-\d{2}$/;
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const done = (p = "/", message = "Saved."): Result => { revalidatePath(p, "layout"); return { ok: true, message }; };
+
+// ───────── CSV helpers ─────────
+export type CsvRow = Record<string, string>;
+function parseCsv(text: string): CsvRow[] {
+  const rows: string[][] = [];
+  let cur: string[] = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
+    if (c === '"') q = true; else if (c === ",") { cur.push(cell); cell = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; cur.push(cell); rows.push(cur); cur = []; cell = ""; } else cell += c;
+  }
+  if (cell || cur.length) { cur.push(cell); rows.push(cur); }
+  const [head, ...body] = rows.filter((r) => r.some((x) => x.trim()));
+  if (!head) return [];
+  const keys = head.map((h) => h.replace(/^\ufeff/, "").trim().toLowerCase().replace(/[^a-z0-9]/g, ""));
+  return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
+}
+async function readCsv(fd: FormData) {
+  const f = fd.get("file");
+  if (!(f instanceof File) || !f.size) return { error: "Choose a CSV file." } as const;
+  if (f.size > 2 * 1024 * 1024) return { error: "The file is larger than 2 MB." } as const;
+  return { name: f.name, rows: parseCsv(await f.text()) } as const;
+}
+
+/** Called by DataTable when someone exports a list. */
+export async function logExport(module: string, rows: number) {
+  const me = await requireAdmin();
+  await db.dataJob.create({ data: { kind: "EXPORT", module: module.slice(0, 60), rows, actorName: me.name, fileName: `${module}.csv` } });
+}
+
+// ───────── Employee Information ─────────
+export async function upsertDesignation(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const id = str(fd, "id"), name = str(fd, "name"), level = Math.max(1, Math.min(20, num(fd, "level") || 1));
+  if (!name) return { error: "Name is required." };
+  try { if (id) await db.designation.update({ where: { id }, data: { name, level } }); else await db.designation.create({ data: { name, level } }); }
+  catch { return { error: "That designation already exists." }; }
+  await audit(me, id ? "update" : "create", "Designation", id, name);
+  return done("/operations", "Designation saved.");
+}
+export async function deleteDesignation(id: string) {
+  const me = await requireAdmin();
+  await db.designation.delete({ where: { id } });
+  await audit(me, "delete", "Designation", id);
+  revalidatePath("/operations", "layout");
+}
+
+export async function importEmployees(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const file = await readCsv(fd);
+  if ("error" in file) return { error: file.error! };
+  const depts = await db.department.findMany();
+  const log: string[] = []; let ok = 0, bad = 0;
+  for (const [i, r] of file.rows.entries()) {
+    const line = i + 2;
+    const empCode = r.employeeid, email = (r.email || "").toLowerCase();
+    const name = [r.firstname, r.lastname].filter(Boolean).join(" ");
+    if (!empCode || !email || !name) { bad++; log.push(`Row ${line}: Employee ID, first name and email are required.`); continue; }
+    const joinDate = new Date((D.test(r.dateofjoining) ? r.dateofjoining : dateKey()) + "T00:00:00Z");
+    const dept = depts.find((d) => d.name.toLowerCase() === (r.department || "").toLowerCase());
+    const mgr = r.reportingmanageremail ? await db.user.findUnique({ where: { email: r.reportingmanageremail.toLowerCase() } }) : null;
+    const role = ["EMPLOYEE", "MANAGER", "ADMIN"].includes((r.role || "").toUpperCase()) ? r.role.toUpperCase() : "EMPLOYEE";
+    const data = {
+      empCode, name, firstName: r.firstname || "", lastName: r.lastname || "", email, designation: r.designation || "", role,
+      employeeType: ["PERMANENT", "INTERN", "CONTRACT"].includes((r.employmenttype || "").toUpperCase()) ? r.employmenttype.toUpperCase() : "PERMANENT",
+      joinDate, departmentId: dept?.id ?? null, managerId: mgr?.id ?? null, phone: r.mobile || "", gender: r.gender || "", dob: D.test(r.dateofbirth || "") ? r.dateofbirth : null, modifiedBy: me.name,
+    };
+    try {
+      const existing = await db.user.findFirst({ where: { OR: [{ empCode }, { email }] } });
+      if (existing) await db.user.update({ where: { id: existing.id }, data });
+      else await db.user.create({ data: { ...data, addedBy: me.name, loginStatus: "INVITED", passwordHash: await bcrypt.hash(randomBytes(18).toString("base64url"), 10) } });
+      ok++;
+    } catch (e) { bad++; log.push(`Row ${line}: ${String((e as Error).message).includes("Unique") ? "duplicate Employee ID or email" : "could not be saved"}.`); }
+  }
+  await db.dataJob.create({ data: { kind: "IMPORT", module: "Employees", fileName: file.name, rows: ok, errors: bad, log: log.join("\n").slice(0, 5000), actorName: me.name } });
+  await audit(me, "import", "Employee", "", `${ok} saved, ${bad} failed`);
+  revalidatePath("/", "layout");
+  return bad ? { error: `${ok} saved, ${bad} failed. See Data Administration → Import Log.` } : { ok: true, message: `${ok} employee(s) imported. New ones are set to Invited.` };
+}
+
+// ───────── Onboarding & candidates ─────────
+export async function addCandidate(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const firstName = str(fd, "firstName"), email = str(fd, "email").toLowerCase();
+  if (!firstName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "First name and a valid email are required." };
+  const token = randomBytes(24).toString("base64url");
+  const c = await db.candidate.create({ data: {
+    firstName, lastName: str(fd, "lastName"), email, officialEmail: str(fd, "officialEmail").toLowerCase(), departmentId: str(fd, "departmentId") || null,
+    designation: str(fd, "designation"), joinDate: D.test(str(fd, "joinDate")) ? str(fd, "joinDate") : "", token, hrPartnerId: me.id,
+  } });
+  await audit(me, "create", "Candidate", c.id, `${firstName} ${c.lastName}`);
+  return done("/operations", `Candidate added. Share the portal link: /candidate/${token}`);
+}
+/** Public: the candidate fills the pre-onboarding form via their link. */
+export async function submitCandidateForm(_: Result, fd: FormData): Promise<Result> {
+  const token = str(fd, "token");
+  const c = await db.candidate.findUnique({ where: { token } });
+  if (!c || c.status === "CONVERTED") return { error: "This link is no longer valid." };
+  const sens = cleanSensitive(fd);
+  if ("error" in sens) return { error: sens.error };
+  if (!sens.value.pan || !sens.value.aadhaar || !sens.value.accountNo || !sens.value.ifsc) return { error: "PAN, Aadhaar, account number and IFSC are required." };
+  await db.candidate.update({ where: { id: c.id }, data: {
+    firstName: str(fd, "firstName") || c.firstName, lastName: str(fd, "lastName"), phone: str(fd, "phone").slice(0, 20),
+    sensitive: encryptJson(sens.value), status: "SUBMITTED", submittedAt: new Date(),
+  } });
+  await notifyAdmins(`${c.firstName} submitted the onboarding form`, "Review and convert to employee.", "/operations/onboarding/candidates");
+  await runWorkflows("CANDIDATE_SUBMITTED", { subjectName: `${c.firstName} ${c.lastName}`, text: c.designation });
+  return { ok: true, message: "Thank you! HR has your details and will be in touch before Day 1." };
+}
+export async function convertCandidate(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const c = await db.candidate.findUnique({ where: { id: str(fd, "id") } });
+  if (!c || c.status === "CONVERTED") return { error: "Candidate not found or already converted." };
+  const empCode = str(fd, "empCode"), password = str(fd, "password");
+  const email = (c.officialEmail || c.email).toLowerCase();
+  if (!empCode) return { error: "Assign an Employee ID." };
+  if (password.length < 8) return { error: "Set an initial password of at least 8 characters." };
+  try {
+    const u = await db.user.create({ data: {
+      empCode, name: `${c.firstName} ${c.lastName}`.trim(), firstName: c.firstName, lastName: c.lastName, email, personalEmail: c.email, phone: c.phone,
+      designation: c.designation, departmentId: c.departmentId, joinDate: new Date((c.joinDate || dateKey()) + "T00:00:00Z"),
+      passwordHash: await bcrypt.hash(password, 10), addedBy: me.name, managerId: str(fd, "managerId") || null,
+    } });
+    if (c.sensitive) await db.employeeSensitive.create({ data: { userId: u.id, data: c.sensitive } });
+    await db.candidate.update({ where: { id: c.id }, data: { status: "CONVERTED", userId: u.id } });
+    await startOnboarding(u.id, c.hrPartnerId ?? me.id);
+    await audit(me, "convert", "Candidate", c.id, empCode);
+    await runWorkflows("EMPLOYEE_CREATED", { subjectId: u.id, subjectName: u.name, managerId: u.managerId, actorId: me.id, text: u.designation });
+  } catch (e) {
+    if (String(e).includes("Unique")) return { error: "That Employee ID or email is already used." };
+    throw e;
+  }
+  return done("/", "Converted to employee. Onboarding has started.");
+}
+export async function deleteCandidate(id: string) {
+  const me = await requireAdmin();
+  await db.candidate.delete({ where: { id } });
+  await audit(me, "delete", "Candidate", id);
+  revalidatePath("/operations", "layout");
+}
+export async function toggleOnboardingTask(id: string, index: number) {
+  const me = await requireAdmin();
+  const p = await db.onboardingProcess.findUniqueOrThrow({ where: { id } });
+  const tasks = JSON.parse(p.tasks) as Step[];
+  if (tasks[index]) tasks[index].done = !tasks[index].done;
+  await db.onboardingProcess.update({ where: { id }, data: { tasks: JSON.stringify(tasks) } });
+  await audit(me, "update", "Onboarding", id, tasks[index]?.item);
+  revalidatePath("/operations/onboarding", "layout");
+}
+export async function setOnboardingForm(id: string, index: number, status: string) {
+  const me = await requireAdmin();
+  const p = await db.onboardingProcess.findUniqueOrThrow({ where: { id } });
+  const forms = JSON.parse(p.forms) as Form[];
+  if (forms[index] && ["PENDING", "SUBMITTED", "VERIFIED"].includes(status)) forms[index].status = status;
+  await db.onboardingProcess.update({ where: { id }, data: { forms: JSON.stringify(forms) } });
+  await audit(me, "update", "OnboardingForm", id, `${forms[index]?.name}: ${status}`);
+  revalidatePath("/operations/onboarding", "layout");
+}
+export async function reassignHrPartner(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  await db.onboardingProcess.update({ where: { id: str(fd, "id") }, data: { hrPartnerId: str(fd, "hrPartnerId") || null } });
+  await audit(me, "reassign", "Onboarding", str(fd, "id"));
+  return done("/operations/onboarding", "HR partner reassigned.");
+}
+export async function completeOnboarding(id: string) {
+  const me = await requireAdmin();
+  const p = await db.onboardingProcess.findUniqueOrThrow({ where: { id } });
+  await db.onboardingProcess.update({ where: { id }, data: { status: "COMPLETED", completedAt: new Date() } });
+  await db.user.update({ where: { id: p.userId }, data: { onboardingStatus: "COMPLETED" } });
+  await notify(p.userId, "Onboarding complete", "Welcome to the team!", "/onboarding");
+  await audit(me, "complete", "Onboarding", id);
+  revalidatePath("/", "layout");
+}
+export async function startOnboardingFor(userId: string) {
+  const me = await requireAdmin();
+  await startOnboarding(userId, me.id);
+  await audit(me, "start", "Onboarding", userId);
+  revalidatePath("/operations/onboarding", "layout");
+}
+
+// ───────── Time Off ─────────
+export async function adjustBalance(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const userId = str(fd, "userId"), leaveTypeId = str(fd, "leaveTypeId"), days = num(fd, "days"), reason = str(fd, "reason");
+  const year = num(fd, "year") || Number(dateKey().slice(0, 4));
+  if (!userId || !leaveTypeId || !Number.isFinite(days) || days === 0 || Math.abs(days) > 365) return { error: "Choose an employee, a leave type and a non-zero number of days." };
+  if (Math.round(days * 4) !== days * 4) return { error: "Use steps of 0.25 days." };
+  if (!reason) return { error: "Give a reason for the adjustment." };
+  const bal = await getOrCreateBalance(userId, leaveTypeId, year);
+  await db.leaveBalance.update({ where: { id: bal.id }, data: { credited: { increment: days } } });
+  const t = await db.leaveType.findUniqueOrThrow({ where: { id: leaveTypeId } });
+  await notify(userId, `Your ${t.name} balance was adjusted`, `${days > 0 ? "+" : ""}${days} day(s): ${reason}`, "/leave");
+  await audit(me, "adjust", "LeaveBalance", bal.id, `${t.code} ${days > 0 ? "+" : ""}${days}: ${reason}`);
+  return done("/", "Balance adjusted.");
+}
+export async function saveLeavePolicy(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const id = str(fd, "id");
+  const list = (k: string) => fd.getAll(k).map(String).filter(Boolean);
+  const int = (k: string, min: number, max: number, dflt: number) => { const v = Number(fd.get(k)); return Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : dflt; };
+  const policy: LeavePolicy = {
+    effectiveAfterMonths: int("effectiveAfterMonths", 0, 120, 0),
+    accrual: "QUARTERLY",
+    prorate: fd.get("prorate") === "on", resetCarryMax: int("resetCarryMax", 0, 365, 0),
+    departments: list("departments"), employmentTypes: list("employmentTypes"), genders: list("genders"), exceptUserIds: list("exceptUserIds"),
+    exceed: str(fd, "exceed") === "ALLOW" ? "ALLOW" : "BLOCK", allowHalfDay: fd.get("allowHalfDay") === "on",
+    pastDays: int("pastDays", -1, 3650, DEFAULT_POLICY.pastDays), futureDays: int("futureDays", -1, 3650, DEFAULT_POLICY.futureDays),
+    noticeDays: int("noticeDays", 0, 365, 0), minPerRequest: Math.max(0, Number(fd.get("minPerRequest")) || 0), maxPerRequest: Math.max(0, Number(fd.get("maxPerRequest")) || 0),
+    sandwich: fd.get("sandwich") === "on", adminOnly: fd.get("adminOnly") === "on",
+  };
+  const name = str(fd, "name"), code = str(fd, "code").toUpperCase();
+  if (!name || !code) return { error: "Name and code are required (step 1)." };
+  const perYear = Math.max(0, Number(fd.get("perYear")) || 0);
+  const data = {
+    name, code, color: str(fd, "color") || "#8B3DFF", unit: "DAY", description: str(fd, "description").slice(0, 500),
+    validFrom: D.test(str(fd, "validFrom")) ? str(fd, "validFrom") : "", validTo: D.test(str(fd, "validTo")) ? str(fd, "validTo") : "",
+    paid: str(fd, "paid") !== "UNPAID", quarterlyCredit: Math.round((perYear / 4) * 100) / 100, maxBalance: Math.max(0, Number(fd.get("maxBalance")) || 0),
+    carryForward: fd.get("carryForward") === "on", isCompOff: fd.get("isCompOff") === "on", active: fd.get("active") !== "off", policy: JSON.stringify(policy),
+  };
+  try { if (id) await db.leaveType.update({ where: { id }, data }); else await db.leaveType.create({ data }); }
+  catch (e) { if (String(e).includes("Unique")) return { error: "That code is already used." }; throw e; }
+  await audit(me, id ? "update" : "create", "LeavePolicy", id, code);
+  return done("/", "Leave policy saved.");
+}
+
+// ───────── Attendance ─────────
+export async function saveBiometricIds(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const seen = new Map<string, string>(); let n = 0;
+  for (const [k, v] of fd.entries()) {
+    if (!k.startsWith("bio:")) continue;
+    const id = String(v).trim();
+    if (id && seen.has(id)) return { error: `Biometric ID ${id} is used twice.` };
+    if (id) seen.set(id, k);
+    await db.user.update({ where: { id: k.slice(4) }, data: { biometricId: id.slice(0, 30) } }); n++;
+  }
+  await audit(me, "update", "BiometricMapping", "", `${n} employee(s)`);
+  return done("/operations/attendance", "Biometric IDs saved.");
+}
+/** CSV columns: employee id (or biometric id), date (YYYY-MM-DD), check-in (HH:mm), check-out (HH:mm). */
+export async function importAttendance(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const file = await readCsv(fd);
+  if ("error" in file) return { error: file.error! };
+  const users = await db.user.findMany({ where: { active: true } });
+  const log: string[] = []; let ok = 0, bad = 0;
+  for (const [i, r] of file.rows.entries()) {
+    const line = i + 2, key = r.employeeid || r.biometricid || "";
+    const u = users.find((x) => x.empCode === key || (x.biometricId && x.biometricId === key));
+    const date = r.date, cin = r.checkin, cout = r.checkout;
+    if (!u) { bad++; log.push(`Row ${line}: no employee with ID ${key || "(blank)"}.`); continue; }
+    if (!D.test(date) || date > dateKey() || !HM.test(cin) || (cout && (!HM.test(cout) || cout <= cin))) { bad++; log.push(`Row ${line}: check the date and times (YYYY-MM-DD, HH:mm).`); continue; }
+    const shift = await shiftFor(u);
+    const at = (hm: string) => new Date(`${date}T${hm}:00+05:30`);
+    const work = cout ? hmToMin(cout) - hmToMin(cin) : 0;
+    const status = !cout ? "PRESENT" : work < shift.halfDayMinutes ? "HALF_DAY" : hmToMin(cin) > hmToMin(shift.start) + shift.graceMinutes ? "LATE" : "PRESENT";
+    const data = { checkInAt: at(cin), checkOutAt: cout ? at(cout) : null, source: "BIOMETRIC", status, workMinutes: work };
+    await db.attendance.upsert({ where: { userId_date: { userId: u.id, date } }, create: { userId: u.id, date, ...data }, update: data });
+    ok++;
+  }
+  await db.dataJob.create({ data: { kind: "IMPORT", module: "Attendance", fileName: file.name, rows: ok, errors: bad, log: log.join("\n").slice(0, 5000), actorName: me.name } });
+  await audit(me, "import", "Attendance", "", `${ok} saved, ${bad} failed`);
+  revalidatePath("/", "layout");
+  return bad ? { error: `${ok} saved, ${bad} failed. See Data Administration → Import Log.` } : { ok: true, message: `${ok} attendance record(s) imported.` };
+}
+
+// ───────── Shift ─────────
+export async function mapShift(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const ids = fd.getAll("userIds").map(String);
+  const shiftId = str(fd, "shiftId") || null;
+  if (!ids.length) return { error: "Select at least one employee." };
+  await db.user.updateMany({ where: { id: { in: ids } }, data: { shiftId } });
+  await audit(me, "map", "Shift", shiftId ?? "default", `${ids.length} employee(s)`);
+  return done("/", `Shift updated for ${ids.length} employee(s).`);
+}
+
+// ───────── Offboarding & General ─────────
+export async function hrAddExit(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const userId = str(fd, "userId"), exitType = str(fd, "exitType") === "TERMINATION" ? "TERMINATION" : "RESIGNATION";
+  const lwd = str(fd, "lastWorkingDate"), reason = str(fd, "reason");
+  if (!userId || !D.test(lwd) || !reason) return { error: "Employee, last working day and reason are required." };
+  if (await db.exitRequest.findFirst({ where: { userId, status: { in: ["PENDING", "APPROVED"] } } })) return { error: "This employee already has an active exit." };
+  const r = await db.exitRequest.create({ data: { userId, reason: reason.slice(0, 300), requestedLwd: lwd, comments: str(fd, "comments").slice(0, 1000), exitType } });
+  await audit(me, "create", "ExitRequest", r.id, exitType);
+  if (exitType === "TERMINATION" || fd.get("approveNow") === "on") {
+    const res = await decide("EXIT", r.id, "APPROVED", exitType === "TERMINATION" ? "Termination recorded by HR" : "Added by HR");
+    if ("error" in res && res.error) return { error: res.error };
+  }
+  return done("/", "Exit request recorded.");
+}
+export async function toggleClearance(id: string, index: number) {
+  const me = await requireAdmin();
+  const ex = await db.exitRequest.findUniqueOrThrow({ where: { id } });
+  const list = parseClearances(ex.clearances);
+  if (list[index]) list[index] = { ...list[index], done: !list[index].done, by: list[index].done ? "" : me.name, at: list[index].done ? "" : dateKey() };
+  await db.exitRequest.update({ where: { id }, data: { clearances: JSON.stringify(list) } });
+  await audit(me, "clearance", "ExitRequest", id, `${list[index]?.dept}: ${list[index]?.done ? "cleared" : "reopened"}`);
+  revalidatePath("/operations/offboarding", "layout");
+}
+export async function saveExitDetails(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const id = str(fd, "id");
+  const ex = await db.exitRequest.findUnique({ where: { id } });
+  if (!ex) return { error: "Exit request not found." };
+  const answers = Object.fromEntries(EXIT_QUESTIONS.map(([k]) => [k, str(fd, k).slice(0, 2000)]));
+  await db.exitRequest.update({ where: { id }, data: { exitInterview: JSON.stringify(answers) } });
+  await audit(me, "update", "ExitDetails", id);
+  return done("/operations/general", "Exit details saved.");
+}
+
+// ───────── Approvals ─────────
+export async function bulkDecide(items: { kind: Kind; id: string }[], decision: "APPROVED" | "REJECTED", remark: string) {
+  await requireAdmin();
+  let ok = 0; const errors: string[] = [];
+  for (const i of items.slice(0, 200)) {
+    const r = await decide(i.kind, i.id, decision, remark);
+    if ("error" in r && r.error) errors.push(r.error); else ok++;
+  }
+  revalidatePath("/", "layout");
+  return { ok, errors };
+}
+
+// ───────── Settings: accounts ─────────
+export async function setAccountStatus(userId: string, status: "ENABLED" | "DISABLED") {
+  const me = await requireAdmin();
+  if (userId === me.id) return { error: "You can't change your own account status." };
+  const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (u.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can change a super admin." };
+  await db.user.update({ where: { id: userId }, data: { loginStatus: status, ...(status === "ENABLED" ? { inviteToken: null, inviteExpires: null } : {}) } });
+  await audit(me, status === "ENABLED" ? "enable" : "disable", "Account", userId, u.email);
+  revalidatePath("/settings", "layout");
+  return { ok: true };
+}
+export async function sendInvite(userId: string) {
+  const me = await requireAdmin();
+  const token = randomBytes(24).toString("base64url");
+  const u = await db.user.update({ where: { id: userId }, data: { loginStatus: "INVITED", inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400000) } });
+  await audit(me, "invite", "Account", userId, u.email);
+  revalidatePath("/settings", "layout");
+  return { ok: true, link: `/invite/${token}` };
+}
+/** Public: set a password from an invitation link. */
+export async function acceptInvite(_: Result, fd: FormData): Promise<Result> {
+  const token = str(fd, "token"), p1 = String(fd.get("password") ?? ""), p2 = String(fd.get("confirm") ?? "");
+  const u = await db.user.findUnique({ where: { inviteToken: token } });
+  if (!u || !u.inviteExpires || u.inviteExpires < new Date() || !u.active) return { error: "This invitation has expired. Ask HR to resend it." };
+  if (p1.length < 8) return { error: "Use at least 8 characters." };
+  if (p1 !== p2) return { error: "The passwords don't match." };
+  await db.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(p1, 10), loginStatus: "ENABLED", inviteToken: null, inviteExpires: null } });
+  await audit({ id: u.id, name: u.name }, "accept", "Invitation", u.id);
+  return { ok: true, message: "Password set. You can sign in now." };
+}
+export async function changeRole(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const userId = str(fd, "userId"), role = str(fd, "role");
+  if (!["EMPLOYEE", "MANAGER", "ADMIN", "SUPER_ADMIN"].includes(role)) return { error: "Invalid role." };
+  if ((role === "SUPER_ADMIN") && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can grant super admin." };
+  if (userId === me.id) return { error: "You can't change your own role." };
+  const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (u.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can change a super admin." };
+  await db.user.update({ where: { id: userId }, data: { role } });
+  await audit(me, "role", "Account", userId, `${u.role} → ${role}`);
+  return done("/", "Role updated.");
+}
+
+// ───────── Settings: generic keys ─────────
+const EDITABLE: (keyof Settings)[] = [
+  "orgName", "website", "quickLinks", "orgType", "contactPerson", "contactPhone", "contactEmail", "orgAddress", "licenceCount",
+  "regularizationEnabled", "permissionEnabled", "blockCheckinOnLeave", "regularizationWindowDays", "permissionLimitMinutes", "absentOnMissedCheckout", "slotMinutes",
+];
+export async function saveSettingKeys(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const vals: Partial<Settings> = {};
+  for (const k of EDITABLE) {
+    if (!fd.has(k) && !fd.has(`${k}__checkbox`)) continue;
+    let v = fd.has(`${k}__checkbox`) ? (fd.get(k) === "on" ? "1" : "0") : str(fd, k);
+    if (["licenceCount", "regularizationWindowDays", "permissionLimitMinutes", "slotMinutes"].includes(k)) v = String(Math.max(0, Math.min(100000, Math.round(Number(v) || 0))));
+    if (k === "contactEmail" && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { error: "Enter a valid contact email." };
+    if (k === "website" && v && !/^https?:\/\//.test(v)) return { error: "Website must start with https://" };
+    vals[k] = v.slice(0, k === "quickLinks" ? 3000 : 500);
+  }
+  await saveSettings(vals);
+  await audit(me, "update", "Settings", "", Object.keys(vals).join(", "));
+  return done("/", "Settings saved.");
+}
+export async function saveApprovalRoutes(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const kinds = ["LEAVE", "COMPOFF", "REGULARIZATION", "PERMISSION", "TIMESHEET", "LETTER", "EXIT"];
+  const route = Object.fromEntries(kinds.map((k) => [k, ["LETTER", "EXIT"].includes(k) ? "HR" : str(fd, k) === "HR" ? "HR" : "MANAGER"]));
+  await saveSettings({ approvalRoute: JSON.stringify(route) });
+  await audit(me, "update", "ApprovalRoutes", "", JSON.stringify(route));
+  return done("/", "Approval routing saved.");
+}
+
+// ───────── Settings: automation ─────────
+export async function upsertWorkflow(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireAdmin();
+  const id = str(fd, "id"), name = str(fd, "name"), trigger = str(fd, "trigger"), action = str(fd, "action"), target = str(fd, "target");
+  if (!name || !(trigger in TRIGGERS) || !(action in ACTIONS)) return { error: "Name, trigger and action are required." };
+  if (action === "WEBHOOK" && !safeWebhook(target)) return { error: "Webhook URL must be a public https address." };
+  const data = { name: name.slice(0, 100), trigger, action, target: target.slice(0, 500), message: str(fd, "message").slice(0, 500), active: fd.get("active") !== "off" };
+  if (id) await db.workflow.update({ where: { id }, data }); else await db.workflow.create({ data });
+  await audit(me, id ? "update" : "create", "Workflow", id, name);
+  return done("/settings", "Workflow saved.");
+}
+export async function toggleWorkflow(id: string) {
+  const me = await requireAdmin();
+  const w = await db.workflow.findUniqueOrThrow({ where: { id } });
+  await db.workflow.update({ where: { id }, data: { active: !w.active } });
+  await audit(me, w.active ? "disable" : "enable", "Workflow", id, w.name);
+  revalidatePath("/settings", "layout");
+}
+export async function deleteWorkflow(id: string) {
+  const me = await requireAdmin();
+  await db.workflow.delete({ where: { id } });
+  await audit(me, "delete", "Workflow", id);
+  revalidatePath("/settings", "layout");
+}
+
+// ───────── Sensitive data: read for the profile (admin or self) ─────────
+export async function readSensitive(userId: string): Promise<Sensitive> {
+  const me = await requireAdmin();
+  const row = await db.employeeSensitive.findUnique({ where: { userId } });
+  await audit(me, "view", "EmployeeSensitive", userId);
+  return decryptJson<Sensitive>(row?.data, {});
+}

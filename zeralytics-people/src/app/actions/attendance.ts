@@ -32,6 +32,11 @@ export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[]
   if (plan.length === 0) return { error: "Add at least one task to today's plan." };
   for (const p of plan) if (!HM.test(p.startTime) || !HM.test(p.endTime) || p.endTime <= p.startTime) return { error: `Invalid time range ${p.startTime}–${p.endTime}` };
   if (await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } })) return { error: "You have already checked in today." };
+  const cfg = await getSettings();
+  if (cfg.blockCheckinOnLeave === "1") {
+    const onLeave = await db.leaveRequest.findFirst({ where: { userId: user.id, status: "APPROVED", session: "FULL", fromDate: { lte: today }, toDate: { gte: today } } });
+    if (onLeave) return { error: "You're on approved full-day leave today. Cancel the leave first to check in." };
+  }
 
   const shift = await shiftFor(user);
   const now = new Date();
@@ -88,6 +93,10 @@ export async function requestRegularization(_: Result, fd: FormData): Promise<Re
   const date = String(fd.get("date") || ""), inTime = String(fd.get("inTime") || ""), outTime = String(fd.get("outTime") || "");
   const reason = String(fd.get("reason") || "").trim();
   if (!D.test(date) || date > dateKey()) return { error: "Pick a past or current date." };
+  const cfg = await getSettings();
+  if (cfg.regularizationEnabled !== "1") return { error: "Regularization is turned off by HR." };
+  const win = Number(cfg.regularizationWindowDays) || 0;
+  if (win > 0 && (Date.parse(dateKey()) - Date.parse(date)) / 86400000 > win) return { error: `Regularization is allowed only for the last ${win} days.` };
   if (!HM.test(inTime) || !HM.test(outTime) || outTime <= inTime) return { error: "Enter a valid check-in and check-out time." };
   if (!reason) return { error: "Please give a reason." };
   if (await db.regularization.findFirst({ where: { userId: user.id, date, status: "PENDING" } })) return { error: "A request for this date is already pending." };
@@ -108,6 +117,7 @@ export async function requestPermission(_: Result, fd: FormData): Promise<Result
   if (!reason) return { error: "Please give a reason." };
   const minutes = hmToMin(toTime) - hmToMin(fromTime);
   const s = await getSettings();
+  if (s.permissionEnabled !== "1") return { error: "Hourly permission is turned off by HR." };
   const limit = Number(s.permissionLimitMinutes);
   const month = date.slice(0, 7);
   const usedMin = (await db.hourlyPermission.aggregate({ where: { userId: user.id, date: { startsWith: month }, status: { in: ["PENDING", "APPROVED"] } }, _sum: { minutes: true } }))._sum.minutes ?? 0;

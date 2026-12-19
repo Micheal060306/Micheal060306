@@ -1,10 +1,21 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { PwaRegister } from "@/components/install-app";
 
 export const metadata: Metadata = {
   title: "Zeralytics People",
   description: "HR, attendance, timesheets and leave for the Zeralytics team",
-  icons: { icon: "/favicon.png" },
+  applicationName: "Zeralytics People",
+  icons: { icon: "/favicon.png", apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Zera People", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#8B3DFF" }, { media: "(prefers-color-scheme: dark)", color: "#110c22" }],
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -18,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         />
       </head>
-      <body>{children}</body>
+      <body>{children}<PwaRegister /></body>
     </html>
   );
 }

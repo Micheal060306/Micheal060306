@@ -70,7 +70,7 @@ function LogForm({ init, projects, jobs, today, close }: { init: LogInit; projec
     });
   }
   return (
-    <form action={submit} className="space-y-4">
+    <form onSubmit={(e) => { e.preventDefault(); submit(new FormData(e.currentTarget)); }} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <label><span className="label">Date</span><input type="date" name="date" className="input" defaultValue={init.date} max={today} required /></label>
         <div><span className="label">Enter</span><div className="flex gap-2">{[["range", "Start – end"], ["hours", "Hours"]].map(([v, l]) => <button type="button" key={v} onClick={() => setMode(v)} className={`flex-1 rounded-xl border px-3 py-2 text-sm ${mode === v ? "border-brand-400 bg-brand-50 font-semibold text-brand-700" : "border-line"}`}>{l}</button>)}</div></div>
