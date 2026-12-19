@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+
+  --color-ink: #07050d;
+  --color-night: #110c22;
+  --color-night-2: #1d1638;
+  --color-canvas: #f6f5fa;
+  --color-line: #eceaf3;
+  --color-muted: #6b6880;
+
+  --color-brand-50: #f5f0ff;
+  --color-brand-100: #ebe0ff;
+  --color-brand-200: #d9c4ff;
+  --color-brand-300: #c9a6ff;
+  --color-brand-400: #a970ff;
+  --color-brand-500: #8b3dff;
+  --color-brand-600: #7429e6;
+  --color-brand-700: #5c1fba;
+
+  --color-sun-100: #fff4d6;
+  --color-sun-300: #ffdd85;
+  --color-sun-400: #ffc93c;
+  --color-sun-600: #d99a00;
+
+  --shadow-card: 0 1px 2px rgba(17, 12, 34, 0.04), 0 4px 16px -6px rgba(17, 12, 34, 0.08);
+  --shadow-pop: 0 20px 50px -12px rgba(17, 12, 34, 0.35);
+}
+
+html, body { background: var(--color-canvas); color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-white shadow-card; }
+  .btn-primary { @apply btn bg-brand-500 text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500; }
+  .btn-sun { @apply btn bg-sun-400 text-ink hover:bg-sun-300; }
+  .btn-ghost { @apply btn border border-line bg-white text-ink hover:bg-brand-50 hover:border-brand-200; }
+  .btn-danger { @apply btn border border-red-200 bg-white text-red-600 hover:bg-red-50; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+  .input { @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand-400 focus:ring-4 focus:ring-brand-100; }
+  .label { @apply mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wide; }
+  .table { @apply w-full text-sm; }
+  .table th { @apply bg-canvas px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted; }
+  .table td { @apply border-t border-line px-4 py-3 align-middle; }
+  .table tr:hover td { @apply bg-brand-50/40; }
+}
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(139, 61, 255, 0.45); } 100% { box-shadow: 0 0 0 18px rgba(139, 61, 255, 0); } }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .pulse-ring, .fade-up { animation: none; } }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .letter, .letter * { visibility: visible; }
+  .letter { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+}
+
+/* Zera check-in / check-out moment */
+@keyframes zera-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes zera-logo-in { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(-200deg); } 45% { opacity: 1; transform: translate(-50%, -50%) scale(1.25) rotate(10deg); } 70% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); } 100% { opacity: 0; transform: translate(-50%, -160%) scale(.5); } }
+@keyframes zera-logo-out { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1); } 30% { opacity: .9; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.6) rotate(25deg); filter: grayscale(1); } }
+@keyframes zera-pop { 0% { opacity: 0; transform: translateY(120%) scale(.6); } 60% { opacity: 1; transform: translateY(-8%) scale(1.06); } 100% { opacity: 1; transform: none; } }
+@keyframes zera-jump { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-34px) rotate(-4deg) scaleY(1.04); } 50% { transform: translateY(0) scaleY(.94) scaleX(1.05); } 75% { transform: translateY(-22px) rotate(4deg); } }
+@keyframes zera-droop { 0% { opacity: 0; transform: translateY(40%); } 35% { opacity: 1; transform: translateY(0); } 100% { opacity: 1; transform: translateY(14px) rotate(-6deg) scaleY(.95); filter: saturate(.55) brightness(.9); } }
+@keyframes zera-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes zera-tear { 0%, 30% { opacity: 0; transform: translateY(0) scale(.4); } 40% { opacity: 1; transform: translateY(0) scale(1); } 90% { opacity: 1; transform: translateY(70px) scale(.9); } 100% { opacity: 0; transform: translateY(80px); } }
+@keyframes zera-wave { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-25deg); } 40% { transform: rotate(18deg); } 60% { transform: rotate(-18deg); } 80% { transform: rotate(12deg); } }
+@keyframes zera-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: .8; } }
+@keyframes zera-rain { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(110vh); opacity: 0; } }
+@keyframes zera-spark { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0); } 50% { opacity: 1; transform: scale(1.2) rotate(30deg); } }
+@keyframes zera-bubble { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+.zera-backdrop { animation: zera-fade .25s ease-out; }
+.zera-logo-in { opacity: 0; animation: zera-logo-in 1.3s cubic-bezier(.2,.8,.3,1) forwards; }
+.zera-logo-out { opacity: 0; animation: zera-logo-out 2.2s ease-in forwards; }
+.zera-cheer .zera-body { opacity: 0; animation: zera-pop .7s .9s cubic-bezier(.3,1.4,.5,1) forwards, zera-jump 1s 1.7s ease-in-out 3; transform-origin: 50% 100%; }
+.zera-sad { animation: zera-sway 2.4s 1.2s ease-in-out infinite; transform-origin: 50% 100%; }
+.zera-sad .zera-body { opacity: 0; animation: zera-droop 1.6s .3s ease-out forwards; transform-origin: 50% 100%; }
+.zera-tear { opacity: 0; animation: zera-tear 1.8s 1.4s ease-in infinite; }
+.zera-wave { display: inline-block; transform-origin: 70% 80%; opacity: 0; animation: zera-fade .3s 1.1s forwards, zera-wave 1.2s 1.2s ease-in-out infinite; }
+.zera-confetti { animation-name: zera-confetti; animation-timing-function: linear; animation-fill-mode: both; }
+.zera-rain { animation-name: zera-rain; animation-timing-function: linear; animation-iteration-count: infinite; }
+.zera-spark { opacity: 0; animation: zera-spark 1.4s 1.6s ease-in-out infinite; }
+.zera-bubble { opacity: 0; animation: zera-bubble .45s 1.2s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .zera-backdrop, .zera-cheer .zera-body, .zera-sad, .zera-sad .zera-body, .zera-wave, .zera-bubble, .zera-spark, .zera-tear { animation: none; opacity: 1; }
+  .zera-logo-in, .zera-logo-out, .zera-confetti, .zera-rain, .zera-tear { display: none; }
+}
+@keyframes zera-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-14px) rotate(2deg); } }
+.zera-float { animation: zera-float 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .zera-float { animation: none; } }

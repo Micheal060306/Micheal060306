@@ -1,0 +1,95 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { balancesFor, countLeaveDays } from "@/lib/leave";
+import { audit, notifyApprover } from "@/lib/notify";
+import { dateKey } from "@/lib/time";
+import { isAdmin } from "@/lib/roles";
+import { applicable, checkRequest, parsePolicy } from "@/lib/policy";
+import type { Result } from "./types";
+
+const D = /^\d{4}-\d{2}-\d{2}$/;
+
+export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
+  const me = await requireUser();
+  const onBehalf = String(fd.get("userId") || "");
+  if (onBehalf && !isAdmin(me)) return { error: "Only HR can apply leave for someone else." };
+  const user = onBehalf ? await db.user.findFirst({ where: { id: onBehalf, active: true } }) : me;
+  if (!user) return { error: "Choose an employee." };
+  const leaveTypeId = String(fd.get("leaveTypeId") || "");
+  const fromDate = String(fd.get("fromDate") || "");
+  const session = String(fd.get("session") || "FULL");
+  const toDate = session === "FULL" ? String(fd.get("toDate") || fromDate) : fromDate;
+  const reason = String(fd.get("reason") || "").trim();
+  if (!D.test(fromDate) || !D.test(toDate) || toDate < fromDate) return { error: "Choose a valid date range." };
+  if (!["FULL", "FIRST_HALF", "SECOND_HALF"].includes(session)) return { error: "Invalid session." };
+  if (!reason) return { error: "Please give a reason." };
+  if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) return { error: "A request can't span two calendar years — split it." };
+  const type = await db.leaveType.findFirst({ where: { id: leaveTypeId, active: true } });
+  if (!type) return { error: "Choose a leave type." };
+  const policy = parsePolicy(type.policy);
+  if (!applicable(policy, user)) return { error: `${type.name} doesn't apply to ${onBehalf ? "this employee" : "you"}.` };
+  const days = await countLeaveDays(user, fromDate, toDate, session, policy.sandwich);
+  const ruleErr = checkRequest(policy, { fromDate, toDate, session, days, today: dateKey(), byAdmin: !!onBehalf });
+  if (ruleErr) return { error: ruleErr };
+  if (days <= 0) return { error: "Those dates are all holidays or weekly-offs." };
+  const overlap = await db.leaveRequest.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { lte: toDate }, toDate: { gte: fromDate } } });
+  if (overlap) return { error: "You already have a leave request covering some of these dates." };
+  if (type.paid) {
+    const b = (await balancesFor(user.id, Number(fromDate.slice(0, 4)))).find((x) => x.type.id === type.id)!;
+    const available = b.available - b.pending;
+    if (days > available && policy.exceed === "BLOCK") return { error: `Insufficient ${type.name} balance: ${available} day(s) available, ${days} requested.` };
+  }
+  const r = await db.leaveRequest.create({ data: { userId: user.id, leaveTypeId: type.id, fromDate, toDate, session, days, reason: reason.slice(0, 1000) } });
+  await audit(me, "create", "LeaveRequest", r.id, `${type.code} ${fromDate}..${toDate}${onBehalf ? ` for ${user.name}` : ""}`);
+  if (onBehalf && fd.get("approveNow") === "on") {
+    const { decide } = await import("./approvals");
+    const res = await decide("LEAVE", r.id, "APPROVED", "Added by HR");
+    if ("error" in res && res.error) return { error: res.error };
+    revalidatePath("/", "layout");
+    return { ok: true, message: `Leave of ${days} day(s) added and approved for ${user.name}.` };
+  }
+  await notifyApprover(user, `${user.name} ${onBehalf ? "has a leave request added by HR" : `applied for ${type.name}`}`, `${fromDate}${toDate !== fromDate ? ` – ${toDate}` : ""} · ${days} day(s)`);
+  revalidatePath("/", "layout");
+  return { ok: true, message: `Leave request for ${days} day(s) submitted.` };
+}
+
+export async function cancelLeave(id: string) {
+  const user = await requireUser();
+  const r = await db.leaveRequest.findFirst({ where: { id, userId: user.id }, include: { leaveType: true } });
+  if (!r || !["PENDING", "APPROVED"].includes(r.status)) return { error: "This request can't be cancelled." };
+  if (r.status === "APPROVED" && r.fromDate <= dateKey()) return { error: "Leave that has started can't be cancelled. Contact HR." };
+  await db.$transaction(async (tx) => {
+    await tx.leaveRequest.update({ where: { id }, data: { status: "CANCELLED" } });
+    if (r.status === "APPROVED" && r.leaveType.paid)
+      await tx.leaveBalance.updateMany({ where: { userId: r.userId, leaveTypeId: r.leaveTypeId, year: Number(r.fromDate.slice(0, 4)) }, data: { used: { decrement: r.days } } });
+  });
+  await audit(user, "cancel", "LeaveRequest", id);
+  revalidatePath("/leave", "layout");
+  return { ok: true };
+}
+
+export async function requestCompOff(_: Result, fd: FormData): Promise<Result> {
+  const user = await requireUser();
+  const workedDate = String(fd.get("workedDate") || "");
+  const duration = String(fd.get("duration")) === "0.5" ? 0.5 : 1;
+  const fromTime = String(fd.get("fromTime") || ""), toTime = String(fd.get("toTime") || "");
+  const expiryDate = String(fd.get("expiryDate") || "");
+  const reason = String(fd.get("reason") || "").trim();
+  if (!D.test(workedDate) || workedDate > dateKey()) return { error: "Choose the date you worked (today or earlier)." };
+  if (!D.test(expiryDate) || expiryDate < workedDate) return { error: "Expiry date must be after the worked date." };
+  if (!reason) return { error: "Please give a reason." };
+  const { dayWeight, shiftFor, holidaysBetween } = await import("@/lib/shift");
+  const shift = await shiftFor(user);
+  const isHoliday = (await holidaysBetween(workedDate, workedDate, user.locationId)).length > 0;
+  if (!isHoliday && dayWeight(workedDate, shift) === 1) return { error: "Comp-off can only be requested for a holiday or weekly-off you worked on." };
+  const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: workedDate } } });
+  if (!att || att.status === "ABSENT") return { error: "No completed attendance on that date (missing check-out). Regularize it first." };
+  if (await db.compOff.findFirst({ where: { userId: user.id, workedDate, status: { in: ["PENDING", "APPROVED"] } } })) return { error: "A comp-off request already exists for that date." };
+  const r = await db.compOff.create({ data: { userId: user.id, workedDate, duration, fromTime, toTime, expiryDate, reason: reason.slice(0, 500) } });
+  await notifyApprover(user, `${user.name} requested a comp-off`, `Worked on ${workedDate}`);
+  await audit(user, "create", "CompOff", r.id);
+  revalidatePath("/leave", "layout");
+  return { ok: true, message: "Comp-off request submitted." };
+}

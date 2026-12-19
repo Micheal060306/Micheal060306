@@ -1,0 +1,615 @@
+// Zeralytics People — data model (modelled on the Zoho People spec)
+// SQLite for local development. Switch provider to "postgresql" for production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────── Organisation ─────────────
+
+model Location {
+  id        String    @id @default(cuid())
+  name      String
+  state     String    @default("Tamil Nadu")
+  address   String    @default("")
+  lat       Float?
+  lng       Float?
+  users     User[]
+  holidays  Holiday[]
+}
+
+model Department {
+  id       String       @id @default(cuid())
+  name     String       @unique
+  email    String       @default("")
+  headId   String?
+  parentId String?
+  parent   Department?  @relation("DeptTree", fields: [parentId], references: [id])
+  children Department[] @relation("DeptTree")
+  users    User[]
+  files    FileDoc[]
+  posts    Post[]
+}
+
+model Shift {
+  id             String @id @default(cuid())
+  name           String @unique
+  start          String // HH:mm
+  end            String // HH:mm
+  graceMinutes   Int    @default(15)
+  halfDayMinutes Int    @default(270)
+  // Saturday rule: FULL (working) | HALF (0.5 weekend) | OFF | ALT (2nd & 4th Saturdays off)
+  saturday       String @default("HALF")
+  sundayOff      Boolean @default(true)
+  users          User[]
+}
+
+model User {
+  id               String      @id @default(cuid())
+  empCode          String      @unique
+  name             String
+  email            String      @unique
+  passwordHash     String
+  role             String      @default("EMPLOYEE") // SUPER_ADMIN | ADMIN | MANAGER | EMPLOYEE
+  designation      String      @default("")
+  phone            String      @default("")
+  photo            String? // storage key
+  joinDate         DateTime    @default(now())
+  employeeType     String      @default("PERMANENT") // PERMANENT | INTERN | CONTRACT
+  active           Boolean     @default(true)
+  exitDate         DateTime?
+  dob              String? // YYYY-MM-DD
+  gender           String      @default("")
+  address          String      @default("")
+  emergencyName    String      @default("")
+  emergencyPhone   String      @default("")
+  education        String      @default("")
+  experience       String      @default("")
+  departmentId     String?
+  department       Department? @relation(fields: [departmentId], references: [id])
+  locationId       String?
+  location         Location?   @relation(fields: [locationId], references: [id])
+  shiftId          String?
+  shift            Shift?      @relation(fields: [shiftId], references: [id])
+  managerId        String?
+  manager          User?       @relation("Reports", fields: [managerId], references: [id])
+  reports          User[]      @relation("Reports")
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @default(now()) @updatedAt
+  addedBy          String      @default("")
+  modifiedBy       String      @default("")
+
+  // Extended profile (spec: Employee Information)
+  firstName        String      @default("")
+  lastName         String      @default("")
+  preferredName    String      @default("")
+  sourceOfHire     String      @default("") // DIRECT | REFERRAL | WEB | CAMPUS | AGENCY
+  maritalStatus    String      @default("")
+  aboutMe          String      @default("")
+  expertise        String      @default("")
+  workPhone        String      @default("")
+  extension        String      @default("")
+  seatingLocation  String      @default("")
+  tags             String      @default("")
+  personalEmail    String      @default("")
+  permanentAddress String      @default("")
+  onboardingStatus String      @default("COMPLETED") // IN_PROGRESS | COMPLETED
+  loginStatus      String      @default("ENABLED") // ENABLED | DISABLED | INVITED
+  biometricId      String      @default("")
+  inviteToken      String?     @unique
+  inviteExpires    DateTime?
+  sensitive        EmployeeSensitive?
+  onboarding       OnboardingProcess?
+
+  attendance       Attendance[]
+  timeLogs         TimeLog[]
+  timesheets       Timesheet[]  @relation("TsOwner")
+  leaveBalances    LeaveBalance[]
+  leaveCredits     LeaveCredit[]
+  leaveRequests    LeaveRequest[]
+  compOffs         CompOff[]
+  regularizations  Regularization[]
+  permissions      HourlyPermission[]
+  letterRequests   LetterRequest[]
+  exitRequests     ExitRequest[]
+  tasksAssigned    Task[]       @relation("TaskAssignee")
+  tasksCreated     Task[]       @relation("TaskCreator")
+  posts            Post[]
+  comments         Comment[]
+  likes            Like[]
+  notifications    Notification[]
+  fileAcks         FileAck[]
+  announcementAcks AnnouncementAck[]
+}
+
+// ───────────── Attendance ─────────────
+
+model Attendance {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   String // YYYY-MM-DD in org timezone
+
+  checkInAt       DateTime
+  checkInSelfie   String?
+  checkInLat      Float?
+  checkInLng      Float?
+  checkInAccuracy Float?
+  checkInDistanceM Float?
+
+  checkOutAt        DateTime?
+  checkOutSelfie    String?
+  checkOutLat       Float?
+  checkOutLng       Float?
+  checkOutAccuracy  Float?
+  checkOutDistanceM Float?
+  checkOutNote      String @default("")
+
+  source      String @default("WEB") // WEB | MOBILE | REGULARIZATION
+  status      String @default("PRESENT") // PRESENT | LATE | HALF_DAY
+  workMinutes Int    @default(0)
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+model Regularization {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String
+  inTime    String
+  outTime   String
+  reason    String
+  status    String    @default("PENDING")
+  approverId String?
+  remark    String    @default("")
+  decidedAt DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model HourlyPermission {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date       String
+  fromTime   String
+  toTime     String
+  minutes    Int
+  reason     String
+  status     String    @default("PENDING")
+  approverId String?
+  remark     String    @default("")
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+// ───────────── Leave ─────────────
+
+model LeaveType {
+  id              String         @id @default(cuid())
+  unit            String         @default("DAY") // DAY | HOUR
+  description     String         @default("")
+  validFrom       String         @default("")
+  validTo         String         @default("")
+  policy          String         @default("{}") // JSON: entitlement, applicability, restrictions
+  name            String
+  code            String         @unique
+  color           String         @default("#8B3DFF")
+  quarterlyCredit Float          @default(0)
+  maxBalance      Float          @default(0)
+  carryForward    Boolean        @default(true)
+  paid            Boolean        @default(true)
+  isCompOff       Boolean        @default(false) // balance comes from approved comp-off requests
+  active          Boolean        @default(true)
+  balances        LeaveBalance[]
+  credits         LeaveCredit[]
+  requests        LeaveRequest[]
+}
+
+model LeaveBalance {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  year        Int
+  credited    Float     @default(0)
+  used        Float     @default(0)
+
+  @@unique([userId, leaveTypeId, year])
+}
+
+model LeaveCredit {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  year        Int
+  quarter     Int
+  amount      Float
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, leaveTypeId, year, quarter])
+}
+
+model LeaveRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
+  fromDate    String
+  toDate      String
+  session     String    @default("FULL") // FULL | FIRST_HALF | SECOND_HALF
+  days        Float
+  reason      String
+  status      String    @default("PENDING")
+  approverId  String?
+  remark      String    @default("")
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([status])
+}
+
+model CompOff {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workedDate String
+  duration   Float // 1 or 0.5
+  fromTime   String
+  toTime     String
+  expiryDate String
+  reason     String
+  status     String    @default("PENDING")
+  approverId String?
+  remark     String    @default("")
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Holiday {
+  id             String    @id @default(cuid())
+  date           String
+  name           String
+  classification String    @default("HOLIDAY") // HOLIDAY | RESTRICTED
+  locationId     String? // null = all locations
+  location       Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([date, name])
+}
+
+// ───────────── Time Tracker ─────────────
+
+model Project {
+  id      String    @id @default(cuid())
+  name    String    @unique
+  client  String    @default("")
+  color   String    @default("#8B3DFF")
+  billable Boolean  @default(true)
+  status  String    @default("ACTIVE") // ACTIVE | ON_HOLD | COMPLETED
+  jobs    Job[]
+  logs    TimeLog[]
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  name        String
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assigneeIds String    @default("") // comma separated user ids; empty = everyone
+  hours       Float     @default(0) // budget
+  ratePerHour Float     @default(0)
+  status      String    @default("IN_PROGRESS") // NOT_STARTED | IN_PROGRESS | COMPLETED
+  startDate   String?
+  endDate     String?
+  logs        TimeLog[]
+}
+
+model TimeLog {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date           String
+  startTime      String     @default("") // HH:mm (optional for duration-only logs)
+  endTime        String     @default("")
+  minutes        Int        @default(0)
+  timerStartedAt DateTime?
+  projectId      String?
+  project        Project?   @relation(fields: [projectId], references: [id])
+  jobId          String?
+  job            Job?       @relation(fields: [jobId], references: [id])
+  task           String
+  billable       Boolean    @default(true)
+  planned        Boolean    @default(false) // created from the check-in day plan
+  status         String     @default("DONE") // PLANNED | DONE | PARTIAL | NOT_DONE
+  remark         String     @default("")
+  timesheetId    String?
+  timesheet      Timesheet? @relation(fields: [timesheetId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now())
+
+  @@index([userId, date])
+}
+
+model Timesheet {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation("TsOwner", fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  fromDate   String
+  toDate     String
+  minutes    Int
+  status     String    @default("PENDING")
+  approverId String?
+  remark     String    @default("")
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  logs       TimeLog[]
+}
+
+// ───────────── Files, letters, tasks, exit ─────────────
+
+model FileDoc {
+  id           String      @id @default(cuid())
+  title        String
+  description  String      @default("")
+  folder       String      @default("General")
+  key          String // storage key
+  fileName     String
+  mime         String
+  size         Int
+  scope        String      @default("ORG") // ORG | DEPARTMENT
+  isPolicy     Boolean     @default(false)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  ackRequired  Boolean     @default(false)
+  uploadedById String
+  createdAt    DateTime    @default(now())
+  acks         FileAck[]
+}
+
+model FileAck {
+  id     String   @id @default(cuid())
+  fileId String
+  file   FileDoc  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at     DateTime @default(now())
+
+  @@unique([fileId, userId])
+}
+
+model LetterTemplate {
+  id        String @id @default(cuid())
+  type      String @unique // ADDRESS_PROOF | BONAFIDE | EXPERIENCE
+  title     String
+  body      String // merge fields: {{name}} {{empCode}} {{designation}} {{department}} {{joinDate}} {{today}} {{address}} {{purpose}} {{lastWorkingDate}}
+  signatory String @default("HR Manager, Zeralytics")
+}
+
+model LetterRequest {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String
+  data       String    @default("{}") // JSON of form answers
+  status     String    @default("PENDING")
+  approverId String?
+  remark     String    @default("")
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Checklist {
+  id            String @id @default(cuid())
+  name          String @unique
+  items         String // newline separated
+  assignOnJoin  Boolean @default(false)
+  tasks         Task[]
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String     @default("")
+  assigneeId  String
+  assignee    User       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User       @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  dueDate     String?
+  priority    String     @default("MEDIUM") // LOW | MEDIUM | HIGH
+  status      String     @default("OPEN") // OPEN | IN_PROGRESS | COMPLETED
+  checklistId String?
+  checklist   Checklist? @relation(fields: [checklistId], references: [id], onDelete: SetNull)
+  createdAt   DateTime   @default(now())
+}
+
+model ExitRequest {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason        String
+  requestedLwd  String
+  approvedLwd   String?
+  comments      String    @default("")
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED | WITHDRAWN | COMPLETED
+  approverId    String?
+  remark        String    @default("")
+  checklist     String    @default("[]") // JSON [{item, done}]
+  exitInterview String    @default("") // JSON answers of the exit details form
+  exitType      String    @default("RESIGNATION") // RESIGNATION | TERMINATION
+  clearances    String    @default("[]") // JSON [{dept, done, by, at}]
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+// ───────────── Engagement ─────────────
+
+model Announcement {
+  id          String            @id @default(cuid())
+  title       String
+  body        String
+  ackRequired Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  acks        AnnouncementAck[]
+}
+
+model AnnouncementAck {
+  id             String       @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+}
+
+model Post {
+  id           String      @id @default(cuid())
+  authorId     String
+  author       User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  departmentId String? // null = organisation wall
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  body         String
+  createdAt    DateTime    @default(now())
+  comments     Comment[]
+  likes        Like[]
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model Like {
+  id     String @id @default(cuid())
+  postId String
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String   @default("")
+  link      String   @default("")
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorName String   @default("")
+  action    String
+  entity    String
+  entityId  String   @default("")
+  details   String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+// ───────────── Spec v2: HR operations ─────────────
+
+/// Aadhaar, PAN, UAN and bank details, AES-256-GCM encrypted at rest (see src/lib/crypto.ts)
+model EmployeeSensitive {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      String // encrypted JSON
+  updatedAt DateTime @updatedAt
+}
+
+model Designation {
+  id    String @id @default(cuid())
+  name  String @unique
+  level Int    @default(1)
+}
+
+model Candidate {
+  id            String    @id @default(cuid())
+  firstName     String
+  lastName      String    @default("")
+  email         String
+  officialEmail String    @default("")
+  departmentId  String?
+  designation   String    @default("")
+  joinDate      String    @default("")
+  status        String    @default("INVITED") // INVITED | SUBMITTED | CONVERTED
+  token         String    @unique
+  sensitive     String    @default("") // encrypted JSON from the portal form
+  phone         String    @default("")
+  hrPartnerId   String?
+  userId        String?
+  submittedAt   DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+model OnboardingProcess {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hrPartnerId String?
+  status      String   @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
+  tasks       String   @default("[]") // JSON [{item, done}]
+  forms       String   @default("[]") // JSON [{name, status}]
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+}
+
+model DataJob {
+  id        String   @id @default(cuid())
+  kind      String // IMPORT | EXPORT
+  module    String
+  fileName  String   @default("")
+  rows      Int      @default(0)
+  errors    Int      @default(0)
+  log       String   @default("")
+  actorName String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model Workflow {
+  id        String        @id @default(cuid())
+  name      String
+  trigger   String // EMPLOYEE_CREATED | TASK_CREATED | LEAVE_DECIDED | EXIT_APPROVED
+  action    String // NOTIFY_HR | NOTIFY_SUBJECT | NOTIFY_MANAGER | CREATE_TASK | WEBHOOK
+  target    String        @default("") // webhook URL or task title
+  message   String        @default("")
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  runs      WorkflowRun[]
+}
+
+model WorkflowRun {
+  id         String   @id @default(cuid())
+  workflowId String
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  status     String // OK | FAILED
+  detail     String   @default("")
+  createdAt  DateTime @default(now())
+}
