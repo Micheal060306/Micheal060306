@@ -5,7 +5,7 @@
 # =====================================================================
 
 # ---- Basics ---------------------------------------------------------
-Options -Indexes
+Options -Indexes -MultiViews
 DirectoryIndex index.html
 AddDefaultCharset UTF-8
 ErrorDocument 404 /404.html
@@ -31,30 +31,39 @@ ErrorDocument 404 /404.html
   RewriteCond %{HTTP_HOST} ^shaktibalajiinternational\.com$ [NC]
   RewriteRule ^ https://www.shaktibalajiinternational.com%{REQUEST_URI} [R=301,L,NE]
 
-  # ---- 2. /index.html -> /  (the home page has one address) -----------
-  RewriteCond %{THE_REQUEST} \s/+index\.html[\s?] [NC]
-  RewriteRule ^index\.html$ https://%{HTTP_HOST}/ [R=301,L]
+  # ---- 2. Pages that moved or were removed -------------------------------
+  RewriteRule ^guides(\.html)?$ https://www.shaktibalajiinternational.com/products [R=301,L,NC]
+  RewriteRule ^careers(\.html)?$ https://www.shaktibalajiinternational.com/career [R=301,L,NC]
+  RewriteRule ^contact-us(\.html)?$ https://www.shaktibalajiinternational.com/contact [R=301,L,NC]
+  RewriteRule ^about-us(\.html)?$ https://www.shaktibalajiinternational.com/about [R=301,L,NC]
 
-  # ---- 3. Pages that moved or were removed -------------------------------
-  RewriteRule ^guides\.html$ https://%{HTTP_HOST}/products.html [R=301,L,NC]
-  RewriteRule ^careers\.html$ https://%{HTTP_HOST}/career.html [R=301,L,NC]
-  RewriteRule ^contact-us\.html$ https://%{HTTP_HOST}/contact.html [R=301,L,NC]
-  RewriteRule ^about-us\.html$ https://%{HTTP_HOST}/about.html [R=301,L,NC]
+  # ---- 3. Clean addresses: no .html at the end ---------------------------
+  # Old links and bookmarks: /about.html -> /about, /index.html -> /,
+  # /lp/index.html -> /lp/ (one permanent redirect, keeps Google rankings).
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s/+((?:[^\s?]*/)?)index\.html[\s?] [NC]
+  RewriteRule ^ https://www.shaktibalajiinternational.com/%1 [R=301,L,NE]
+  RewriteCond %{THE_REQUEST} ^[A-Z]+\s/+([^\s?]+)\.html[\s?] [NC]
+  RewriteRule ^ https://www.shaktibalajiinternational.com/%1 [R=301,L,NE]
 
-  # ---- 4. Address typed without .html  (/about -> /about.html) ----------
+  # A trailing slash on a page (/about/) -> /about
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.+)/$ https://www.shaktibalajiinternational.com/$1 [R=301,L]
+
+  # /about shows about.html (the visitor still sees /about)
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f
-  RewriteRule ^(.+?)/?$ https://%{HTTP_HOST}/$1.html [R=301,L]
+  RewriteRule ^(.+)$ $1.html [L]
 
-  # ---- 5. Hide dot-files (keeps /.well-known for SSL certificates) ------
+  # ---- 4. Hide dot-files (keeps /.well-known for SSL certificates) ------
   RewriteRule (^|/)\.(?!well-known/) - [F,L]
 </IfModule>
 
 # ---- Keep ad landing pages and the thank-you page out of Google ------
 # (each page also carries <meta name="robots" content="noindex">)
 <IfModule mod_headers.c>
-  <If "%{REQUEST_URI} =~ m#^/lp/# || %{REQUEST_URI} =~ m#^/thank-you\.html$# || %{REQUEST_URI} =~ m#^/404\.html$#">
+  <If "%{REQUEST_URI} =~ m#^/(lp/|thank-you(\.html)?$|404(\.html)?$)#">
     Header set X-Robots-Tag "noindex, follow"
   </If>
 
