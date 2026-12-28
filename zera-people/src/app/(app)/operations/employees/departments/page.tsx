@@ -17,7 +17,7 @@ export default async function Departments() {
   return (
     <div>
       <PageHeader title="Departments" subtitle="Departments, their heads and hierarchy." />
-      <DataTable id="ops-depts" exportName="departments" logged
+      <DataTable id="ops-depts" exportName="departments" logged empty="No departments yet. Add your first one, for example Sales, Operations or Design."
         columns={[{ key: "name", label: "Department" }, { key: "email", label: "Mail alias" }, { key: "head", label: "Head" }, { key: "parent", label: "Parent" }, { key: "count", label: "Employees", align: "right" }, { key: "actions", label: "" }]}
         rows={depts.map((d) => ({
           id: d.id, values: { name: d.name, email: d.email, head: uname(d.headId), parent: d.parent?.name ?? "", count: d._count.users },

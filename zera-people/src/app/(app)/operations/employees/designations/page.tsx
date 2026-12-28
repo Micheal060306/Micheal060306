@@ -27,7 +27,7 @@ export default async function Designations() {
   return (
     <div>
       <PageHeader title="Designations" subtitle="Job titles offered in the employee form. Employees can still have a free-text title." />
-      <DataTable id="ops-designations" exportName="designations" logged
+      <DataTable id="ops-designations" exportName="designations" logged empty="No designations yet. Add the job titles you use, and they appear as choices in the employee form."
         columns={[{ key: "name", label: "Designation" }, { key: "level", label: "Level", align: "right" }, { key: "count", label: "Employees", align: "right" }, { key: "actions", label: "" }]}
         rows={list.map((d) => ({
           id: d.id, values: { name: d.name, level: d.level, count: n(d.name) },

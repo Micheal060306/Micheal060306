@@ -33,9 +33,9 @@ function useClickAway<T extends HTMLElement>(onAway: () => void) {
   return ref;
 }
 
-export function Shell({ user, notes, unread, pendingApprovals, children }: {
+export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, children }: {
   user: { name: string; role: string; designation: string; empCode: string; photo: string | null };
-  notes: Note[]; unread: number; pendingApprovals: number; children: ReactNode;
+  notes: Note[]; unread: number; pendingApprovals: number; hasOnboarding: boolean; children: ReactNode;
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -54,7 +54,8 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
   const here = locate(path);
   // Two panels: the admin panel (Operations services + Settings) and the employee panel (everything else).
   const inAdmin = admin && !!(here?.m.ops || here?.m.settings || here?.m.key === "operations");
-  const visible = MODULES.filter((m) => (!m.adminOnly || admin) && !m.ops && !m.settings);
+  // "Onboarding" only appears for people HR is onboarding.
+  const visible = MODULES.filter((m) => (!m.adminOnly || admin) && !m.ops && !m.settings && (m.key !== "onboarding" || hasOnboarding));
   const main = inAdmin ? MODULES.filter((m) => m.key === "operations" || m.ops) : visible.filter((m) => !m.more && m.key !== "reports" && m.key !== "operations");
   const more = inAdmin ? [] : visible.filter((m) => m.more);
   const bottom = inAdmin ? MODULES.filter((m) => m.settings) : visible.filter((m) => m.key === "reports");

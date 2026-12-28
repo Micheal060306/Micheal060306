@@ -8,6 +8,7 @@ import { getSettings } from "@/lib/settings";
 import { addDays, dateKey, fmtDate } from "@/lib/time";
 import { WidgetGrid } from "@/components/widget-grid";
 import { Avatar } from "@/components/ui";
+import { isAdmin } from "@/lib/roles";
 
 export default async function Dashboard() {
   const me = await requireUser();
@@ -32,7 +33,7 @@ export default async function Dashboard() {
     { key: "hires", title: "New Hires", node: newHires.length ? (
       <ul className="divide-y divide-line">{newHires.map((u) => (
         <li key={u.id} className="flex items-center gap-3 px-5 py-3"><Avatar name={u.name} photo={u.photo} size={36} />
-          <div className="min-w-0 text-sm"><div className="font-medium">{u.name}</div><div className="truncate text-xs text-muted">{u.designation} · {u.department?.name ?? "—"} · {u.location?.name ?? "—"}</div>{u.phone && <div className="text-xs text-muted">{u.phone}</div>}</div>
+          <div className="min-w-0 text-sm"><div className="font-medium">{u.name}</div><div className="truncate text-xs text-muted">{[u.designation, u.department?.name, u.location?.name].filter(Boolean).join(" · ")}</div>{u.phone && <div className="text-xs text-muted">{u.phone}</div>}</div>
         </li>))}</ul>
     ) : <p className="px-5 py-8 text-center text-sm text-muted">No new hires in the last 30 days.</p> },
     { key: "leave", title: "Leave Report", node: (
@@ -45,7 +46,7 @@ export default async function Dashboard() {
       <ul className="divide-y divide-line">{news.map((n) => <li key={n.id} className="px-5 py-3"><div className="text-sm font-semibold">{n.title}</div><div className="line-clamp-2 text-sm text-muted">{n.body}</div><div className="mt-1 text-[11px] text-muted">{fmtDate(dateKey(n.createdAt))}</div></li>)}</ul>
     ) : <p className="px-5 py-8 text-center text-sm text-muted">No announcements.</p> },
     { key: "links", title: "Quick Links", node: (
-      <ul className="space-y-1 p-3">{links.map(([label, url]) => <li key={url}><a href={url} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-brand-50">{label}<ExternalLink size={14} className="text-muted" /></a></li>)}</ul>
+      links.length === 0 ? <p className="px-5 py-8 text-center text-sm text-muted">{isAdmin(me) ? <>No links yet. <Link href="/settings/org" className="font-semibold text-brand-600 hover:underline">Add quick links</Link> for your team.</> : "Your HR team hasn't added any links yet."}</p> : <ul className="space-y-1 p-3">{links.map(([label, url]) => <li key={url}><a href={url} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-brand-50">{label}<ExternalLink size={14} className="text-muted" /></a></li>)}</ul>
     ) },
     { key: "favorites", title: "Favorites", node: (
       <ul className="space-y-1 p-3">{[["Apply leave", "/leave?apply=1"], ["Time logs", "/time"], ["Attendance summary", "/attendance"], ["My tasks", "/tasks"], ["Request a letter", "/letters"]].map(([l, h]) => <li key={h}><Link href={h} className="block rounded-lg px-3 py-2 text-sm hover:bg-brand-50">{l}</Link></li>)}</ul>

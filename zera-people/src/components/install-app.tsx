@@ -107,3 +107,16 @@ export function InstallBanner() {
     </div>
   );
 }
+
+/** A plain button that installs the app (or shows the how-to), for guides. */
+export function InstallButton({ className = "btn-ghost btn-sm" }: { className?: string }) {
+  const { ready, standalone, platform, install } = useInstall();
+  const [help, setHelp] = useState(false);
+  if (standalone) return <span className="text-sm font-semibold text-emerald-600">Installed</span>;
+  return (
+    <>
+      <button type="button" onClick={async () => { if (!(ready && (await install()))) setHelp(true); }} className={className}><Download size={15} /> Install app</button>
+      {help && <HowTo platform={platform} onClose={() => setHelp(false)} />}
+    </>
+  );
+}

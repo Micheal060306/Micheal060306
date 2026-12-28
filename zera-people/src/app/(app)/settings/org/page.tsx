@@ -55,6 +55,7 @@ export default async function OrgSetup({ searchParams }: { searchParams: Promise
           {locations.map((l) => <tr key={l.id}><td className="font-medium">{l.name}<div className="text-xs text-muted">{l.state}</div></td><td className="max-w-72 text-muted">{l.address}</td><td className="text-xs text-muted">{l.lat != null ? `${l.lat}, ${l.lng}` : "—"}</td><td>{l._count.users}</td>
             <td><FormModal label="" title={`Edit ${l.name}`} action={upsertLocation} className="btn-ghost btn-sm" icon={<Pencil size={13} />} submitLabel="Save"><LocationFields l={l} /></FormModal></td></tr>)}
         </tbody></table></div>
+        {locations.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted"><b className="block text-ink">No locations yet</b>Add your offices so employees and holidays can be assigned to them. Coordinates are optional and only used for reference.</p>}
       </Card>}
 
       {tab === "letters" && <div className="space-y-4">

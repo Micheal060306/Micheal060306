@@ -2,7 +2,7 @@ import { db } from "./db";
 
 export const DEFAULT_SETTINGS = {
   orgName: "Zeralytics",
-  website: "https://zeralytics.in",
+  website: "",
   permissionLimitMinutes: "120", // hourly permission allowed per month
   slotMinutes: "60",
   absentOnMissedCheckout: "1", // a day with no check-out is marked absent after it ends // timesheet slot length in the check-in day plan
@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS = {
   regularizationEnabled: "1", permissionEnabled: "1", blockCheckinOnLeave: "1", regularizationWindowDays: "30",
   // Who approves each request type: MANAGER (reporting manager; HR can also act) or HR (HR only)
   approvalRoute: '{"LEAVE":"MANAGER","COMPOFF":"MANAGER","REGULARIZATION":"MANAGER","PERMISSION":"MANAGER","TIMESHEET":"MANAGER","LETTER":"HR","EXIT":"HR"}',
-  quickLinks: "Zeralytics website|https://zeralytics.in\nGoogle Drive|https://drive.google.com",
+  quickLinks: "",
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 

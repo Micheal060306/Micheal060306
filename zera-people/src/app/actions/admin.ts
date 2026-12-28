@@ -77,6 +77,7 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
       if (fd.get("startOnboarding") === "on") await startOnboarding(u.id, me.id);
       for (const c of await db.checklist.findMany({ where: { assignOnJoin: true } })) await assignChecklistTo(c.id, u.id, me.id);
       await audit(me, "create", "Employee", u.id, data.empCode);
+      if (invite) await audit(me, "invite", "Account", u.id, u.email);
       await runWorkflows("EMPLOYEE_CREATED", { subjectId: u.id, subjectName: u.name, managerId: u.managerId, actorId: me.id, text: `${u.designation} joining ${data.joinDate.toISOString().slice(0, 10)}` });
       revalidatePath("/", "layout");
       return { ok: true, message: token ? `Employee added. Invitation link (valid 7 days): /invite/${token}` : "Employee added. Onboarding checklists were assigned." };

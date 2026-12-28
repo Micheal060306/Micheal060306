@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/roles";
 import { Mail, MapPin, Users } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -9,7 +10,7 @@ import { Avatar, Card, Empty } from "@/components/ui";
 export default async function TeamSpace() {
   const me = await requireUser();
   const today = dateKey();
-  if (!me.departmentId) return <Card><Empty title="You're not in a department yet" hint="Ask HR to assign your department." /></Card>;
+  if (!me.departmentId) return <Card><Empty title="You're not in a department yet" hint={isAdmin(me) ? "Create departments in the admin panel (Operations → Employees → Departments), then assign people to them." : "HR will add you to a department. Your team appears here once they do."} /></Card>;
   const [dept, members, posts] = await Promise.all([
     db.department.findUnique({ where: { id: me.departmentId } }),
     db.user.findMany({ where: { departmentId: me.departmentId, active: true }, include: { attendance: { where: { date: today } }, location: true }, orderBy: { name: "asc" } }),

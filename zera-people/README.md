@@ -29,6 +29,9 @@ Demo logins (password `zera@123`):
 
 > The camera and GPS work on `localhost` and on **HTTPS** only. To test on a phone, deploy the app or use an HTTPS tunnel.
 
+## First run
+A new installation has no data. `/setup` creates the first super admin and the essentials (General shift, leave types, letter templates). Everyone sees a one-time welcome tour on their first sign-in, and admins get a setup checklist on the Operations page that ticks itself as each step is done.
+
 ## Two panels
 - **Employee panel**: `/login`, for everyone.
 - **Admin panel**: `/admin`, HR and admins only (Operations, Settings). Switch between panels from the left menu or the profile menu.

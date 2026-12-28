@@ -12,7 +12,7 @@ export type DTRow = { id: string; cells: Record<string, ReactNode>; values: Reco
  * Reusable list screen from the spec: search, sortable columns, column picker (remembered per table),
  * pagination 10/20/50, and CSV export of the current filtered view.
  */
-export function DataTable({ id, columns, rows, toolbar, empty = "Nothing to show.", exportName, logged = false }: {
+export function DataTable({ id, columns, rows, toolbar, empty = "No records yet.", exportName, logged = false }: {
   id: string; columns: Col[]; rows: DTRow[]; toolbar?: ReactNode; empty?: string; exportName?: string; /** record exports in Data Administration (admin pages only) */ logged?: boolean;
 }) {
   const [q, setQ] = useState("");

@@ -102,6 +102,7 @@ model User {
   loginStatus      String      @default("ENABLED") // ENABLED | DISABLED | INVITED
   biometricId      String      @default("")
   inviteToken      String?     @unique
+  welcomedAt       DateTime? // first-login welcome tour finished
   inviteExpires    DateTime?
   sensitive        EmployeeSensitive?
   onboarding       OnboardingProcess?

@@ -83,6 +83,8 @@ If the password has special characters (`@ : / # ?`), replace them in the URL: `
 
 **8. First admin.** Open `https://people.zeralytics.in`. A new installation shows the **setup page**: enter the organization name and your details. That account is the super admin. The page closes for good once it's used.
 
+After setup, a short welcome tour plays once, and the admin panel shows a **setup checklist** (company details, locations, departments, working hours, holidays, leave, approvals, employees, invites, app install). Steps tick themselves as you complete them.
+
 **9. Add your team.** Admin panel → Operations → Employees → Add, or Import CSV. Then Settings → Users → Send invite and share each link. Add holidays (Operations → Time Off → Holidays) and office locations (Settings → Organization).
 
 **Backups:** hPanel → Databases and Files → Backups covers both the database and the files folder.

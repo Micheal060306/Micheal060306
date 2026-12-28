@@ -12,6 +12,9 @@ import { addDays, dateKey, fmtDate, fmtDuration, fmtTime, weekday } from "@/lib/
 import { PunchCard, ShiftCountdown } from "@/components/punch-card";
 import { Wall } from "@/components/wall";
 import { InstallBanner } from "@/components/install-app";
+import { SetupReminder } from "@/components/setup-guide";
+import { setupGuide } from "@/lib/setup-guide";
+import { isAdmin } from "@/lib/roles";
 import { Avatar, Card, Empty, Status, cx } from "@/components/ui";
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -36,9 +39,11 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const status = (a?: { checkOutAt: Date | null }[]) => (!a?.length ? "Yet to check-in" : a[0].checkOutAt ? "Checked out" : "In");
   const planned = logs.filter((l) => l.planned);
+  const guide = isAdmin(user) ? await setupGuide() : null;
 
   return (
     <>
+    {guide && <SetupReminder g={guide} orgName={s.orgName} />}
     <InstallBanner />
     <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
       <div className="space-y-5">
@@ -65,7 +70,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           </Card>
         )}
         <Card title={`Department Members${user.department ? ` · ${user.department.name}` : ""}`} pad={false}>
-          {deptMembers.length === 0 ? <p className="p-5 text-sm text-muted">No other members.</p> : (
+          {deptMembers.length === 0 ? <p className="p-5 text-sm text-muted">{user.departmentId ? "You're the only one in your department so far." : "You haven't been added to a department yet."}</p> : (
             <ul className="max-h-80 divide-y divide-line overflow-y-auto">
               {deptMembers.map((m) => (
                 <li key={m.id} className="flex items-center gap-3 px-5 py-2.5">

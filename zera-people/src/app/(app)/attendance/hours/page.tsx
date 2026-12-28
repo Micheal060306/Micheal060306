@@ -9,7 +9,8 @@ export default async function Hours({ searchParams }: { searchParams: Promise<{ 
   const me = await requireUser();
   const thisYear = Number(dateKey().slice(0, 4));
   const year = Number((await searchParams).year) || thisYear;
-  const rows = await hoursBalance(me, year);
+  const joined = dateKey(me.joinDate);
+  const rows = (await hoursBalance(me, year)).filter((r) => r.to >= joined); // nothing to show before the joining month
   const last = rows.at(-1);
   return (
     <div>

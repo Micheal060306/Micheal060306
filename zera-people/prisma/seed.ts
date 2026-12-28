@@ -42,7 +42,7 @@ async function main() {
   const hash = await bcrypt.hash("zera@123", 10);
   const mk = (empCode: string, name: string, email: string, role: string, designation: string, dept: string, o: { managerId?: string; joined?: string; dob?: string; gender?: string; loc?: string; type?: string } = {}) =>
     db.user.create({ data: {
-      empCode, name, email, role, designation, departmentId: D[dept], locationId: o.loc ?? chennai.id, shiftId: general.id, passwordHash: hash,
+      empCode, name, email, role, designation, departmentId: D[dept], locationId: o.loc ?? chennai.id, shiftId: general.id, passwordHash: hash, welcomedAt: new Date(),
       joinDate: new Date(`${o.joined ?? `${year - 1}-06-01`}T00:00:00Z`), managerId: o.managerId, dob: o.dob, gender: o.gender ?? "", employeeType: o.type ?? "PERMANENT",
       phone: "+91 98" + empCode.slice(-3).padStart(8, "4"), address: "Anna Nagar, Chennai 600040",
     } });
