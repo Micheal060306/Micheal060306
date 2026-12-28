@@ -1,4 +1,4 @@
-// Demo data for Zeralytics People. Run with: npm run db:seed  (wipes and recreates everything)
+// Demo data for Zera People. Run with: npm run db:seed  (wipes and recreates everything)
 import { PrismaClient } from "@prisma/client";
 import { encryptJson } from "../src/lib/crypto";
 import { startOnboarding } from "../src/lib/onboarding";
@@ -100,7 +100,7 @@ async function main() {
   await db.task.create({ data: { title: "Fix broken backlinks list", assigneeId: team[1].id, createdById: manager.id, dueDate: addDays(today, -1) } });
 
   await db.announcement.create({ data: { title: "Updated leave policy for " + (year + 1), body: "Leave is credited every quarter: CL 2, SL 1.5 and EL 3 days. Saturdays are a 0.5 weekend. Please read and acknowledge the policy in Organization → Policies.", ackRequired: true } });
-  await db.announcement.create({ data: { title: "Welcome to Zeralytics People 🎉", body: "Check in with a selfie, plan your day, log time and apply for leave — all in one place." } });
+  await db.announcement.create({ data: { title: "Welcome to Zera People 🎉", body: "Check in with a selfie, plan your day, log time and apply for leave — all in one place." } });
 
   // a sample policy document
   const docs = path.join(process.env.STORAGE_DIR || path.join(process.cwd(), "storage"), "docs");

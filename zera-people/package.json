@@ -1,9 +1,9 @@
 {
-  "name": "zeralytics-people",
+  "name": "zera-people",
   "version": "1.0.0",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",

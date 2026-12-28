@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Camera, MapPin, ClipboardList, CalendarDays } from "lucide-react";
 import { LoginForm } from "./form";
 
@@ -17,7 +18,7 @@ export default function LoginPage() {
         <div className="relative flex items-center gap-3">
           <Image src="/logo.webp" alt="" width={44} height={44} className="rounded-xl" />
           <div>
-            <div className="font-display text-lg font-bold">Zeralytics</div>
+            <div className="font-display text-lg font-bold">Zera</div>
             <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-300">People</div>
           </div>
         </div>
@@ -42,11 +43,12 @@ export default function LoginPage() {
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <Image src="/logo.webp" alt="" width={40} height={40} className="rounded-xl" />
-            <span className="font-display text-lg font-bold">Zeralytics People</span>
+            <span className="font-display text-lg font-bold">Zera People</span>
           </div>
           <h2 className="font-display text-2xl font-bold">Welcome back</h2>
-          <p className="mt-1 text-sm text-muted">Sign in with your work email.</p>
+          <p className="mt-1 text-sm text-muted">Employee panel · sign in with your work email.</p>
           <LoginForm />
+          <p className="mt-6 text-center text-sm text-muted">HR or admin? <Link href="/admin" className="font-semibold text-brand-600 hover:underline">Sign in to the admin panel</Link></p>
         </div>
       </div>
     </div>

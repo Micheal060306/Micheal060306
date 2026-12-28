@@ -1,4 +1,4 @@
-// Zeralytics People — data model (modelled on the Zoho People spec)
+// Zera People — data model (modelled on the Zoho People spec)
 // SQLite for local development. Switch provider to "postgresql" for production.
 
 generator client {

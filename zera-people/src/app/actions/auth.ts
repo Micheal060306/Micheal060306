@@ -14,11 +14,14 @@ export async function login(_: Result, fd: FormData): Promise<Result> {
     return { error: "Invalid email or password" };
   if (user.loginStatus === "DISABLED") return { error: "Your sign-in has been disabled. Contact HR." };
   if (user.loginStatus === "INVITED") return { error: "Accept your invitation first: use the link HR shared with you." };
+  const adminPanel = fd.get("panel") === "admin";
+  if (adminPanel && user.role !== "ADMIN" && user.role !== "SUPER_ADMIN")
+    return { error: "This sign-in is for HR and admins. Employees sign in at the employee panel." };
   const jar = await cookies();
   jar.set(COOKIE, await signSession(user.id), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
   });
-  redirect("/home");
+  redirect(adminPanel ? "/operations" : "/home");
 }
 
 export async function logout() {

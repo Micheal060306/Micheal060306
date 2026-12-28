@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/home",
-    name: "Zeralytics People",
+    name: "Zera People",
     short_name: "Zera People",
     description: "Check in with a selfie, plan your day, apply leave and approve requests.",
     start_url: "/home?source=pwa",

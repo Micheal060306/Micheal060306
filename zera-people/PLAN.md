@@ -1,4 +1,4 @@
-# Zeralytics People: build plan
+# Zera People: build plan
 
 An HRMS for the Zeralytics team, modelled on the module set of Zoho People, with three extras:
 

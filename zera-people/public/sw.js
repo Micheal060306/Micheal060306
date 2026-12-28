@@ -1,4 +1,4 @@
-/* Zeralytics People service worker: fast static assets, an offline page, never caches personal data. */
+/* Zera People service worker: fast static assets, an offline page, never caches personal data. */
 const VERSION = "zp-v1";
 const STATIC = `${VERSION}-static`;
 const PRECACHE = ["/offline", "/logo.webp", "/logo.png", "/zera.webp", "/icons/icon-192.png", "/icons/icon-512.png", "/favicon.png"];

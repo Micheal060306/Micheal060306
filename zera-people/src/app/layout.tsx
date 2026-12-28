@@ -3,9 +3,9 @@ import "./globals.css";
 import { PwaRegister } from "@/components/install-app";
 
 export const metadata: Metadata = {
-  title: "Zeralytics People",
+  title: "Zera People",
   description: "HR, attendance, timesheets and leave for the Zeralytics team",
-  applicationName: "Zeralytics People",
+  applicationName: "Zera People",
   icons: { icon: "/favicon.png", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Zera People", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },

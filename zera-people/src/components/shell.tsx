@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   Home, CalendarDays, Fingerprint, Timer, FolderOpen, FileText, ListChecks, DoorOpen, BarChart3, ShieldCheck, Bell, Search, Plus, LogOut,
-  Menu, X, MoreHorizontal, UserRound, CheckCheck, Rocket, ClipboardList, Users, Clock3, Inbox, Database, Settings, ChevronLeft,
+  Menu, X, MoreHorizontal, UserRound, CheckCheck, Rocket, ClipboardList, Users, Clock3, Inbox, Database, Settings, ChevronLeft, LayoutGrid, ArrowLeftRight,
 } from "lucide-react";
 import { InstallMenuItem } from "./install-app";
 import { logout } from "@/app/actions/auth";
@@ -51,12 +51,15 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
   const moreRef = useClickAway<HTMLDivElement>(() => menu === "more" && close());
 
   const admin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
-  const visible = MODULES.filter((m) => (!m.adminOnly || admin) && !m.ops && !m.settings);
-  const main = visible.filter((m) => !m.more && m.key !== "reports" && m.key !== "operations");
-  const more = visible.filter((m) => m.more);
-  const bottom = visible.filter((m) => m.key === "reports" || m.key === "operations");
   const here = locate(path);
-  const active = here?.m.ops ? "operations" : here?.m.key;
+  // Two panels: the admin panel (Operations services + Settings) and the employee panel (everything else).
+  const inAdmin = admin && !!(here?.m.ops || here?.m.settings || here?.m.key === "operations");
+  const visible = MODULES.filter((m) => (!m.adminOnly || admin) && !m.ops && !m.settings);
+  const main = inAdmin ? MODULES.filter((m) => m.key === "operations" || m.ops) : visible.filter((m) => !m.more && m.key !== "reports" && m.key !== "operations");
+  const more = inAdmin ? [] : visible.filter((m) => m.more);
+  const bottom = inAdmin ? MODULES.filter((m) => m.settings) : visible.filter((m) => m.key === "reports");
+  const active = here?.m.key;
+  const SHORT: Record<string, string> = { operations: "Services", "ops-employees": "Employees", "ops-data": "Data", "ops-leave": "Time Off", "ops-letters": "Letters" };
 
   const railItem = (m: Module, onClick?: () => void) => (
     <Link
@@ -67,20 +70,21 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
         active === m.key ? "bg-white/12 text-white" : "text-white/55 hover:bg-white/6 hover:text-white")}
     >
       {active === m.key && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r bg-sun-400" />}
-      <span className={active === m.key ? "text-sun-400" : ""}>{ICONS[m.icon]}</span>
-      <span className="text-center leading-tight">{m.label}</span>
+      <span className={active === m.key ? "text-sun-400" : ""}>{m.key === "operations" && inAdmin ? <LayoutGrid size={20} /> : ICONS[m.icon]}</span>
+      <span className="text-center leading-tight">{(inAdmin && SHORT[m.key]) || m.label}</span>
       {m.key === "home" && pendingApprovals > 0 && <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-sun-400" />}
     </Link>
   );
 
   const rail = (
     <div className="flex h-full flex-col items-stretch px-2 py-3">
-      <Link href="/home" className="mb-3 flex justify-center py-1" aria-label="Zeralytics People home">
+      <Link href={inAdmin ? "/operations" : "/home"} className="mb-3 flex flex-col items-center gap-1 py-1" aria-label={inAdmin ? "Zera People admin panel" : "Zera People home"}>
         <Image src="/logo.webp" alt="" width={36} height={36} className="rounded-lg" />
+        {inAdmin && <span className="rounded bg-sun-400 px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-ink">Admin</span>}
       </Link>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
         {main.map((m) => railItem(m))}
-        <div ref={moreRef} className="relative">
+        {!inAdmin && <div ref={moreRef} className="relative">
           <button onClick={() => setMenu(menu === "more" ? null : "more")}
             className={cx("flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[10.5px] font-medium transition",
               more.some((m) => m.key === active) ? "bg-white/12 text-white" : "text-white/55 hover:bg-white/6 hover:text-white")}>
@@ -95,9 +99,17 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
               ))}
             </div>
           )}
-        </div>
+        </div>}
       </nav>
-      <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-2">{bottom.map((m) => railItem(m))}</div>
+      <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-2">
+        {bottom.map((m) => railItem(m))}
+        {admin && (
+          <Link href={inAdmin ? "/home" : "/operations"} onClick={() => setDrawer(false)}
+            className="flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[10.5px] font-medium text-sun-400 transition hover:bg-white/6">
+            <ArrowLeftRight size={20} /><span className="text-center leading-tight">{inAdmin ? "Employee panel" : "Admin panel"}</span>
+          </Link>
+        )}
+      </div>
     </div>
   );
 
@@ -122,7 +134,8 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
         <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
           <button onClick={() => setDrawer(true)} className="rounded-lg p-2 hover:bg-brand-50 lg:hidden" aria-label="Open menu"><Menu size={20} /></button>
           {here?.m.ops && <Link href="/operations" className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-600 hover:bg-brand-50"><ChevronLeft size={16} /><span className="hidden sm:inline">Services</span></Link>}
-          <span className="mr-2 hidden truncate font-display text-[15px] font-bold sm:block">{here?.m.label ?? "Zeralytics People"}</span>
+          {inAdmin && <span className="hidden rounded-lg bg-ink px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-sun-400 md:inline">Admin panel</span>}
+          <span className="mr-2 hidden truncate font-display text-[15px] font-bold sm:block">{here?.m.label ?? "Zera People"}</span>
           <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label="Module tabs">
             {tabs.length > 1 && tabs.map((t) => (
               <Link key={t.label} href={t.subs[0].href}
@@ -195,6 +208,7 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
                   <div className="text-xs text-muted">{user.empCode} · {user.designation}</div>
                 </div>
                 <Link href="/profile" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><UserRound size={15} /> My profile</Link>
+                {admin && <Link href={inAdmin ? "/home" : "/operations"} onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50"><ArrowLeftRight size={15} /> {inAdmin ? "Switch to employee panel" : "Switch to admin panel"}</Link>}
                 {admin && <Link href="/settings/users" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><Settings size={15} /> Settings</Link>}
                 <InstallMenuItem onDone={close} />
                 <form action={logout}><button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"><LogOut size={15} /> Sign out</button></form>
@@ -219,12 +233,17 @@ export function Shell({ user, notes, unread, pendingApprovals, children }: {
 
       {/* Mobile bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
-        {[
+        {(inAdmin ? [
+          { href: "/operations", label: "Services", icon: <LayoutGrid size={20} />, on: active === "operations" },
+          { href: "/operations/employees", label: "Employees", icon: <Users size={20} />, on: active === "ops-employees" },
+          { href: "/operations/approvals", label: "Approvals", icon: <Inbox size={20} />, on: active === "ops-approvals", badge: pendingApprovals },
+          { href: "/settings/users", label: "Settings", icon: <Settings size={20} />, on: !!here?.m.settings },
+        ] : [
           { href: "/home", label: "Home", icon: <Home size={20} />, on: active === "home" && !path.startsWith("/home/approvals") },
           { href: "/attendance", label: "Attendance", icon: <Fingerprint size={20} />, on: active === "attendance" },
           { href: "/leave", label: "Time Off", icon: <CalendarDays size={20} />, on: active === "leave" },
-          { href: admin ? "/operations/approvals" : "/home/approvals", label: "Approvals", icon: <Inbox size={20} />, on: path.startsWith("/home/approvals") || path.startsWith("/operations/approvals"), badge: pendingApprovals },
-        ].map((i) => (
+          { href: "/home/approvals", label: "Approvals", icon: <Inbox size={20} />, on: path.startsWith("/home/approvals"), badge: pendingApprovals },
+        ] as { href: string; label: string; icon: ReactNode; on: boolean; badge?: number }[]).map((i) => (
           <Link key={i.href} href={i.href} className={cx("relative flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-semibold", i.on ? "text-brand-600" : "text-muted")}>
             {i.icon}{i.label}
             {!!i.badge && <span className="absolute right-[22%] top-1 min-w-[16px] rounded-full bg-sun-400 px-1 text-center text-[9px] font-bold leading-4 text-ink">{i.badge}</span>}

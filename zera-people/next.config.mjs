@@ -9,7 +9,7 @@ const nextConfig = {
   outputFileTracingRoot: root,
   async redirects() {
     return [
-      ["/admin", "/operations"], ["/admin/employees", "/operations/employees"], ["/admin/attendance", "/operations/attendance/log"],
+      ["/admin/employees", "/operations/employees"], ["/admin/attendance", "/operations/attendance/log"],
       ["/admin/leave", "/operations/leave/policy"], ["/admin/offboarding", "/operations/offboarding"], ["/admin/settings", "/settings/org"],
       ["/admin/audit", "/operations/data/activity"], ["/settings", "/settings/users"],
     ].map(([source, destination]) => ({ source, destination, permanent: false }));

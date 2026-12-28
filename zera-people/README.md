@@ -1,4 +1,4 @@
-# Zeralytics People
+# Zera People
 
 An HRMS for the Zeralytics team, modelled on Zoho People: Home (My Space, Team, Organization), Leave Tracker, Attendance, Time Tracker, Files, HR Letters, Tasks, Offboarding, Reports, an **Operations** console (13 HR services) and a **Settings** console for HR admins. Check-in requires a selfie, saves the location for reference only, and opens the day's plan.
 
@@ -7,7 +7,7 @@ See **[PLAN.md](./PLAN.md)** for the feature list, the external services to conn
 ## Run locally
 
 ```bash
-cd zeralytics-people
+cd zera-people
 npm install
 cp .env.example .env     # set AUTH_SECRET to a long random string
 npm run setup            # creates the SQLite DB and loads demo data
@@ -24,6 +24,13 @@ Demo logins (password `zera@123`):
 | Employee | priya@zeralytics.in (also arun@, divya@, santhosh@, nisha@) |
 
 > The camera and GPS work on `localhost` and on **HTTPS** only. To test on a phone, deploy the app or use an HTTPS tunnel.
+
+## Two panels
+- **Employee panel**: `/login`, for everyone.
+- **Admin panel**: `/admin`, HR and admins only (Operations, Settings). Switch between panels from the left menu or the profile menu.
+
+## Hosting and data
+See **[docs/HOSTING.md](./docs/HOSTING.md)**: where data is stored, how to see it, Hostinger setup and free options.
 
 ## Production checklist
 - `DATABASE_URL`: switch `provider` in `prisma/schema.prisma` to `postgresql`, then run `npx prisma db push`.
