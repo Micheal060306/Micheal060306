@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { encryptJson } from "../src/lib/crypto";
 import { startOnboarding } from "../src/lib/onboarding";
 import bcrypt from "bcryptjs";
+import { LETTERS } from "../src/lib/bootstrap";
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -12,11 +13,6 @@ const key = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).form
 const at = (date: string, hm: string) => new Date(`${date}T${hm}:00+05:30`);
 const addDays = (k: string, n: number) => { const d = new Date(k + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-const LETTERS = {
-  ADDRESS_PROOF: { title: "Address Proof", body: "TO WHOMSOEVER IT MAY CONCERN\n\nThis is to certify that {{title}} {{name}} (Employee ID {{empCode}}) is working with {{orgName}} as {{designation}} in the {{department}} department since {{joinDate}}.\n\nAs per our records, the residential address of the employee is:\n{{address}}\n\nThis letter is issued on the employee's request for submission to {{purpose}}." },
-  BONAFIDE: { title: "Bonafide Certificate", body: "TO WHOMSOEVER IT MAY CONCERN\n\nThis is to certify that {{title}} {{name}} (Employee ID {{empCode}}) is a bonafide employee of {{orgName}}, working as {{designation}} in the {{department}} department since {{joinDate}}.\n\nThis certificate is issued on the employee's request for submission to {{purpose}}." },
-  EXPERIENCE: { title: "Experience Letter", body: "TO WHOMSOEVER IT MAY CONCERN\n\nThis is to certify that {{title}} {{name}} (Employee ID {{empCode}}) worked with {{orgName}} as {{designation}} in the {{department}} department from {{joinDate}} to {{lastWorkingDate}}.\n\nDuring this tenure we found the employee sincere, hardworking and professional. We wish them success in their future endeavours." },
-};
 
 async function main() {
   try { process.loadEnvFile(); } catch { /* no .env: the app falls back the same way */ }

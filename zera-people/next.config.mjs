@@ -7,6 +7,8 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   outputFileTracingRoot: root,
+  // Uploaded files live in STORAGE_DIR at runtime; never bundle a local storage folder into a build.
+  outputFileTracingExcludes: { "*": ["storage/**", ".env"] },
   async redirects() {
     return [
       ["/admin/employees", "/operations/employees"], ["/admin/attendance", "/operations/attendance/log"],

@@ -1,12 +1,12 @@
-// Zera People — data model (modelled on the Zoho People spec)
-// SQLite for local development. Switch provider to "postgresql" for production.
+// Zera People — data model (modelled on the Zoho People spec).
+// MySQL or MariaDB (Hostinger includes it). Long text fields are marked @db.Text.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -16,7 +16,7 @@ model Location {
   id        String    @id @default(cuid())
   name      String
   state     String    @default("Tamil Nadu")
-  address   String    @default("")
+  address   String @db.Text    @default(dbgenerated("('')"))
   lat       Float?
   lng       Float?
   users     User[]
@@ -58,18 +58,18 @@ model User {
   role             String      @default("EMPLOYEE") // SUPER_ADMIN | ADMIN | MANAGER | EMPLOYEE
   designation      String      @default("")
   phone            String      @default("")
-  photo            String? // storage key
+  photo            String? @db.Text // storage key
   joinDate         DateTime    @default(now())
   employeeType     String      @default("PERMANENT") // PERMANENT | INTERN | CONTRACT
   active           Boolean     @default(true)
   exitDate         DateTime?
   dob              String? // YYYY-MM-DD
   gender           String      @default("")
-  address          String      @default("")
+  address          String @db.Text      @default(dbgenerated("('')"))
   emergencyName    String      @default("")
   emergencyPhone   String      @default("")
-  education        String      @default("")
-  experience       String      @default("")
+  education        String @db.Text      @default(dbgenerated("('')"))
+  experience       String @db.Text      @default(dbgenerated("('')"))
   departmentId     String?
   department       Department? @relation(fields: [departmentId], references: [id])
   locationId       String?
@@ -90,14 +90,14 @@ model User {
   preferredName    String      @default("")
   sourceOfHire     String      @default("") // DIRECT | REFERRAL | WEB | CAMPUS | AGENCY
   maritalStatus    String      @default("")
-  aboutMe          String      @default("")
-  expertise        String      @default("")
+  aboutMe          String @db.Text      @default(dbgenerated("('')"))
+  expertise        String @db.Text      @default(dbgenerated("('')"))
   workPhone        String      @default("")
   extension        String      @default("")
   seatingLocation  String      @default("")
-  tags             String      @default("")
+  tags             String @db.Text      @default(dbgenerated("('')"))
   personalEmail    String      @default("")
-  permanentAddress String      @default("")
+  permanentAddress String @db.Text      @default(dbgenerated("('')"))
   onboardingStatus String      @default("COMPLETED") // IN_PROGRESS | COMPLETED
   loginStatus      String      @default("ENABLED") // ENABLED | DISABLED | INVITED
   biometricId      String      @default("")
@@ -136,19 +136,19 @@ model Attendance {
   date   String // YYYY-MM-DD in org timezone
 
   checkInAt       DateTime
-  checkInSelfie   String?
+  checkInSelfie   String? @db.Text
   checkInLat      Float?
   checkInLng      Float?
   checkInAccuracy Float?
   checkInDistanceM Float?
 
   checkOutAt        DateTime?
-  checkOutSelfie    String?
+  checkOutSelfie    String? @db.Text
   checkOutLat       Float?
   checkOutLng       Float?
   checkOutAccuracy  Float?
   checkOutDistanceM Float?
-  checkOutNote      String @default("")
+  checkOutNote      String @db.Text @default(dbgenerated("('')"))
 
   source      String @default("WEB") // WEB | MOBILE | REGULARIZATION
   status      String @default("PRESENT") // PRESENT | LATE | HALF_DAY
@@ -165,10 +165,10 @@ model Regularization {
   date      String
   inTime    String
   outTime   String
-  reason    String
+  reason    String @db.Text
   status    String    @default("PENDING")
   approverId String?
-  remark    String    @default("")
+  remark    String @db.Text    @default(dbgenerated("('')"))
   decidedAt DateTime?
   createdAt DateTime  @default(now())
 }
@@ -181,10 +181,10 @@ model HourlyPermission {
   fromTime   String
   toTime     String
   minutes    Int
-  reason     String
+  reason     String @db.Text
   status     String    @default("PENDING")
   approverId String?
-  remark     String    @default("")
+  remark     String @db.Text    @default(dbgenerated("('')"))
   decidedAt  DateTime?
   createdAt  DateTime  @default(now())
 }
@@ -194,10 +194,10 @@ model HourlyPermission {
 model LeaveType {
   id              String         @id @default(cuid())
   unit            String         @default("DAY") // DAY | HOUR
-  description     String         @default("")
+  description     String @db.Text         @default(dbgenerated("('')"))
   validFrom       String         @default("")
   validTo         String         @default("")
-  policy          String         @default("{}") // JSON: entitlement, applicability, restrictions
+  policy          String @db.Text         @default(dbgenerated("('{}')")) // JSON: entitlement, applicability, restrictions
   name            String
   code            String         @unique
   color           String         @default("#8B3DFF")
@@ -249,10 +249,10 @@ model LeaveRequest {
   toDate      String
   session     String    @default("FULL") // FULL | FIRST_HALF | SECOND_HALF
   days        Float
-  reason      String
+  reason      String @db.Text
   status      String    @default("PENDING")
   approverId  String?
-  remark      String    @default("")
+  remark      String @db.Text    @default(dbgenerated("('')"))
   decidedAt   DateTime?
   createdAt   DateTime  @default(now())
 
@@ -268,10 +268,10 @@ model CompOff {
   fromTime   String
   toTime     String
   expiryDate String
-  reason     String
+  reason     String @db.Text
   status     String    @default("PENDING")
   approverId String?
-  remark     String    @default("")
+  remark     String @db.Text    @default(dbgenerated("('')"))
   decidedAt  DateTime?
   createdAt  DateTime  @default(now())
 }
@@ -305,7 +305,7 @@ model Job {
   name        String
   projectId   String
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  assigneeIds String    @default("") // comma separated user ids; empty = everyone
+  assigneeIds String @db.Text    @default(dbgenerated("('')")) // comma separated user ids; empty = everyone
   hours       Float     @default(0) // budget
   ratePerHour Float     @default(0)
   status      String    @default("IN_PROGRESS") // NOT_STARTED | IN_PROGRESS | COMPLETED
@@ -327,11 +327,11 @@ model TimeLog {
   project        Project?   @relation(fields: [projectId], references: [id])
   jobId          String?
   job            Job?       @relation(fields: [jobId], references: [id])
-  task           String
+  task           String @db.Text
   billable       Boolean    @default(true)
   planned        Boolean    @default(false) // created from the check-in day plan
   status         String     @default("DONE") // PLANNED | DONE | PARTIAL | NOT_DONE
-  remark         String     @default("")
+  remark         String @db.Text     @default(dbgenerated("('')"))
   timesheetId    String?
   timesheet      Timesheet? @relation(fields: [timesheetId], references: [id], onDelete: SetNull)
   createdAt      DateTime   @default(now())
@@ -349,7 +349,7 @@ model Timesheet {
   minutes    Int
   status     String    @default("PENDING")
   approverId String?
-  remark     String    @default("")
+  remark     String @db.Text    @default(dbgenerated("('')"))
   decidedAt  DateTime?
   createdAt  DateTime  @default(now())
   logs       TimeLog[]
@@ -359,11 +359,11 @@ model Timesheet {
 
 model FileDoc {
   id           String      @id @default(cuid())
-  title        String
-  description  String      @default("")
+  title        String @db.Text
+  description  String @db.Text      @default(dbgenerated("('')"))
   folder       String      @default("General")
   key          String // storage key
-  fileName     String
+  fileName     String @db.Text
   mime         String
   size         Int
   scope        String      @default("ORG") // ORG | DEPARTMENT
@@ -391,8 +391,8 @@ model LetterTemplate {
   id        String @id @default(cuid())
   type      String @unique // ADDRESS_PROOF | BONAFIDE | EXPERIENCE
   title     String
-  body      String // merge fields: {{name}} {{empCode}} {{designation}} {{department}} {{joinDate}} {{today}} {{address}} {{purpose}} {{lastWorkingDate}}
-  signatory String @default("HR Manager, Zeralytics")
+  body      String @db.Text // merge fields: {{name}} {{empCode}} {{designation}} {{department}} {{joinDate}} {{today}} {{address}} {{purpose}} {{lastWorkingDate}}
+  signatory String @db.Text @default(dbgenerated("('HR Manager, Zeralytics')"))
 }
 
 model LetterRequest {
@@ -400,10 +400,10 @@ model LetterRequest {
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   type       String
-  data       String    @default("{}") // JSON of form answers
+  data       String @db.Text    @default(dbgenerated("('{}')")) // JSON of form answers
   status     String    @default("PENDING")
   approverId String?
-  remark     String    @default("")
+  remark     String @db.Text    @default(dbgenerated("('')"))
   decidedAt  DateTime?
   createdAt  DateTime  @default(now())
 }
@@ -411,15 +411,15 @@ model LetterRequest {
 model Checklist {
   id            String @id @default(cuid())
   name          String @unique
-  items         String // newline separated
+  items         String @db.Text // newline separated
   assignOnJoin  Boolean @default(false)
   tasks         Task[]
 }
 
 model Task {
   id          String     @id @default(cuid())
-  title       String
-  description String     @default("")
+  title       String @db.Text
+  description String @db.Text     @default(dbgenerated("('')"))
   assigneeId  String
   assignee    User       @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Cascade)
   createdById String
@@ -436,17 +436,17 @@ model ExitRequest {
   id            String    @id @default(cuid())
   userId        String
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reason        String
+  reason        String @db.Text
   requestedLwd  String
   approvedLwd   String?
-  comments      String    @default("")
+  comments      String @db.Text    @default(dbgenerated("('')"))
   status        String    @default("PENDING") // PENDING | APPROVED | REJECTED | WITHDRAWN | COMPLETED
   approverId    String?
-  remark        String    @default("")
-  checklist     String    @default("[]") // JSON [{item, done}]
-  exitInterview String    @default("") // JSON answers of the exit details form
+  remark        String @db.Text    @default(dbgenerated("('')"))
+  checklist     String @db.Text    @default(dbgenerated("('[]')")) // JSON [{item, done}]
+  exitInterview String @db.Text    @default(dbgenerated("('')")) // JSON answers of the exit details form
   exitType      String    @default("RESIGNATION") // RESIGNATION | TERMINATION
-  clearances    String    @default("[]") // JSON [{dept, done, by, at}]
+  clearances    String @db.Text    @default(dbgenerated("('[]')")) // JSON [{dept, done, by, at}]
   decidedAt     DateTime?
   createdAt     DateTime  @default(now())
 }
@@ -455,8 +455,8 @@ model ExitRequest {
 
 model Announcement {
   id          String            @id @default(cuid())
-  title       String
-  body        String
+  title       String @db.Text
+  body        String @db.Text
   ackRequired Boolean           @default(false)
   createdAt   DateTime          @default(now())
   acks        AnnouncementAck[]
@@ -478,7 +478,7 @@ model Post {
   author       User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   departmentId String? // null = organisation wall
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
-  body         String
+  body         String @db.Text
   createdAt    DateTime    @default(now())
   comments     Comment[]
   likes        Like[]
@@ -490,7 +490,7 @@ model Comment {
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   authorId  String
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  body      String
+  body      String @db.Text
   createdAt DateTime @default(now())
 }
 
@@ -508,9 +508,9 @@ model Notification {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  body      String   @default("")
-  link      String   @default("")
+  title     String @db.Text
+  body      String @db.Text   @default(dbgenerated("('')"))
+  link      String @db.Text   @default(dbgenerated("('')"))
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
 
@@ -521,16 +521,16 @@ model AuditLog {
   id        String   @id @default(cuid())
   actorId   String?
   actorName String   @default("")
-  action    String
+  action    String @db.Text
   entity    String
   entityId  String   @default("")
-  details   String   @default("")
+  details   String @db.Text   @default(dbgenerated("('')"))
   createdAt DateTime @default(now())
 }
 
 model Setting {
   key   String @id
-  value String
+  value String @db.Text
 }
 
 // ───────────── Spec v2: HR operations ─────────────
@@ -540,7 +540,7 @@ model EmployeeSensitive {
   id        String   @id @default(cuid())
   userId    String   @unique
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  data      String // encrypted JSON
+  data      String @db.Text // encrypted JSON
   updatedAt DateTime @updatedAt
 }
 
@@ -561,7 +561,7 @@ model Candidate {
   joinDate      String    @default("")
   status        String    @default("INVITED") // INVITED | SUBMITTED | CONVERTED
   token         String    @unique
-  sensitive     String    @default("") // encrypted JSON from the portal form
+  sensitive     String @db.Text    @default(dbgenerated("('')")) // encrypted JSON from the portal form
   phone         String    @default("")
   hrPartnerId   String?
   userId        String?
@@ -575,8 +575,8 @@ model OnboardingProcess {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   hrPartnerId String?
   status      String   @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
-  tasks       String   @default("[]") // JSON [{item, done}]
-  forms       String   @default("[]") // JSON [{name, status}]
+  tasks       String @db.Text   @default(dbgenerated("('[]')")) // JSON [{item, done}]
+  forms       String @db.Text   @default(dbgenerated("('[]')")) // JSON [{name, status}]
   createdAt   DateTime @default(now())
   completedAt DateTime?
 }
@@ -588,7 +588,7 @@ model DataJob {
   fileName  String   @default("")
   rows      Int      @default(0)
   errors    Int      @default(0)
-  log       String   @default("")
+  log       String @db.Text   @default(dbgenerated("('')"))
   actorName String   @default("")
   createdAt DateTime @default(now())
 }
@@ -598,8 +598,8 @@ model Workflow {
   name      String
   trigger   String // EMPLOYEE_CREATED | TASK_CREATED | LEAVE_DECIDED | EXIT_APPROVED
   action    String // NOTIFY_HR | NOTIFY_SUBJECT | NOTIFY_MANAGER | CREATE_TASK | WEBHOOK
-  target    String        @default("") // webhook URL or task title
-  message   String        @default("")
+  target    String @db.Text        @default(dbgenerated("('')")) // webhook URL or task title
+  message   String @db.Text        @default(dbgenerated("('')"))
   active    Boolean       @default(true)
   createdAt DateTime      @default(now())
   runs      WorkflowRun[]
@@ -610,6 +610,6 @@ model WorkflowRun {
   workflowId String
   workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
   status     String // OK | FAILED
-  detail     String   @default("")
+  detail     String @db.Text   @default(dbgenerated("('')"))
   createdAt  DateTime @default(now())
 }

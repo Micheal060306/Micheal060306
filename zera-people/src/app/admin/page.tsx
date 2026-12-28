@@ -1,12 +1,17 @@
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
 import { ShieldCheck, Users, Inbox, Settings } from "lucide-react";
 import { LoginForm } from "../login/form";
 
 export const metadata = { title: "Admin panel · Zera People" };
 
 /** Separate sign-in for HR and admins. It lands on the Operations console. */
-export default function AdminLoginPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AdminLoginPage() {
+  if (!(await db.user.count())) redirect("/setup");
   const points = [
     { icon: <Users size={18} />, t: "Employees & onboarding", d: "Records, candidates, documents and exits." },
     { icon: <Inbox size={18} />, t: "Approvals", d: "Leave, attendance, letters: approve in bulk." },

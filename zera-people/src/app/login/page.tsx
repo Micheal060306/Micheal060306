@@ -1,9 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
 import { Camera, MapPin, ClipboardList, CalendarDays } from "lucide-react";
 import { LoginForm } from "./form";
 
-export default function LoginPage() {
+export const dynamic = "force-dynamic";
+
+export default async function LoginPage() {
+  if (!(await db.user.count())) redirect("/setup");
   const features = [
     { icon: <Camera size={18} />, t: "Selfie check-in", d: "Verified attendance with a photo on every check-in and check-out." },
     { icon: <MapPin size={18} />, t: "Location", d: "Your location is saved with every check-in for reference." },

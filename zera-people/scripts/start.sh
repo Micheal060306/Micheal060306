@@ -1,8 +1,10 @@
 #!/bin/sh
-# Production start: sync the schema, load demo data on the very first boot only, then serve.
+# Production start (Docker / Railway): sync the tables, then serve.
+# Demo data is loaded only when SEED_DEMO=1 (never on a real installation: demo accounts share one password).
+# A new installation opens /setup to create the first admin.
 set -e
 npx prisma db push --skip-generate
-if [ ! -f "${STORAGE_DIR:-./storage}/.seeded" ]; then
+if [ "$SEED_DEMO" = "1" ] && [ ! -f "${STORAGE_DIR:-./storage}/.seeded" ]; then
   npx tsx prisma/seed.ts
   mkdir -p "${STORAGE_DIR:-./storage}" && touch "${STORAGE_DIR:-./storage}/.seeded"
 fi

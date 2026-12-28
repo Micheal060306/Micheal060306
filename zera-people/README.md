@@ -6,13 +6,17 @@ See **[PLAN.md](./PLAN.md)** for the feature list, the external services to conn
 
 ## Run locally
 
+Needs Node.js 20+ and a MySQL or MariaDB database.
+
 ```bash
 cd zera-people
 npm install
-cp .env.example .env     # set AUTH_SECRET to a long random string
-npm run setup            # creates the SQLite DB and loads demo data
+cp .env.example .env     # set DATABASE_URL, AUTH_SECRET and DATA_KEY
+npm run setup            # creates the tables and loads demo data
 npm run dev              # http://localhost:3000
 ```
+
+Skip `npm run setup` for a real installation: open the app and `/setup` creates your first admin.
 
 Demo logins (password `zera@123`):
 
@@ -32,13 +36,8 @@ Demo logins (password `zera@123`):
 ## Hosting and data
 See **[docs/HOSTING.md](./docs/HOSTING.md)**: where data is stored, how to see it, Hostinger setup and free options.
 
-## Production checklist
-- `DATABASE_URL`: switch `provider` in `prisma/schema.prisma` to `postgresql`, then run `npx prisma db push`.
-- `AUTH_SECRET`: a long random value.
-- `DATA_KEY`: 64 hex characters (`openssl rand -hex 32`). Encrypts Aadhaar, PAN, UAN and bank details. Keep it safe and out of database backups: losing it makes those fields unreadable. Without it the key is derived from `AUTH_SECRET`, so changing `AUTH_SECRET` later would also make them unreadable.
-- Replace `src/lib/storage.ts` with S3 / Cloudflare R2 for selfies, photos and documents.
-- Add your offices in **Settings → Organization → Locations** and check shifts in **Operations → Shift**.
-- Serve over **HTTPS**: camera, GPS and "Install app" only work there.
+## Production
+Follow **[docs/HOSTING.md](./docs/HOSTING.md)** (Hostinger step by step). In short: MySQL `DATABASE_URL`, `AUTH_SECRET`, `DATA_KEY`, and `STORAGE_DIR` outside the app folder. `npm run build` also creates or updates the tables (it never deletes data). A new installation opens `/setup` to create the first admin; demo data is never loaded in production.
 
 ## Install as an app (PWA)
 On Chrome or Edge (desktop): the install icon in the address bar, or **⋮ → Cast, save and share → Install page as app** (or **Create shortcut**). On Android Chrome: **⋮ → Add to Home screen / Install app**. On iPhone Safari: **Share → Add to Home Screen**. The avatar menu has an **Install app / create shortcut** item with these steps, and Home shows a one-time install banner. The app opens full-screen with shortcuts for Check in, Apply leave and Approvals.

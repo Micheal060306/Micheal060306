@@ -29,7 +29,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 
 **Rules built in:** shifts with grace time and a half-day threshold; Saturday can be a working day, a **0.5 weekend** (default), off, or 2nd and 4th off; Sunday off. Leave counts skip holidays and weekly offs, and a half Saturday counts 0.5. Comp-off is credited on approval and lapses on its expiry date. **Forgot to check out:** once the day is over, a check-in with no check-out is marked Absent (0 hours) and the employee is notified with a link to raise a regularization; approving it restores the day. HR can switch this off in Settings → Organization. Location is captured for reference only: nothing is blocked or flagged.
 
-**Stack:** Next.js 15 (App Router, server actions), TypeScript, Prisma, Tailwind CSS v4. It uses SQLite locally; for production, change one line to PostgreSQL. Brand colours and fonts come from zeralytics.in: yellow `#FFC93C`, purple `#8B3DFF` and `#C9A6FF`, near-black `#07050D`, Sora and Plus Jakarta Sans.
+**Stack:** Next.js 15 (App Router, server actions), TypeScript, Prisma, Tailwind CSS v4. It uses MySQL / MariaDB (Hostinger includes it). Brand colours and fonts come from zeralytics.in: yellow `#FFC93C`, purple `#8B3DFF` and `#C9A6FF`, near-black `#07050D`, Sora and Plus Jakarta Sans.
 
 **Security already in place:** HTTP-only signed session cookie, role checks on every server action, and selfies served only to the employee, their manager or an admin. Check-in time is set by the server; the phone's clock is not trusted. Lateness and half days are computed on the server.
 
@@ -41,7 +41,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 | Need | Why | Options (India-friendly) |
 |---|---|---|
 | **Hosting + HTTPS domain** | Browsers allow camera and GPS **only on HTTPS** | Vercel, Railway, or a VPS (DigitalOcean / AWS Lightsail / Hostinger VPS) on e.g. `people.zeralytics.in` |
-| **PostgreSQL database** | SQLite is for development only | Neon, Supabase, Railway Postgres, AWS RDS |
+| **MySQL database** | Stores all records | Hostinger MySQL (included), or any MySQL/MariaDB |
 | **Object storage for selfies** | Selfies grow every day, so keep them off the app server. Swap `src/lib/storage.ts` (2 functions). | Cloudflare R2 (cheapest), AWS S3 (Mumbai region), Supabase Storage |
 | **Scheduled jobs (cron)** | Quarterly leave credit (already auto-runs on page load, but a cron is cleaner), auto-mark absent, auto check-out reminders | Vercel Cron, GitHub Actions schedule, or `node-cron` on a VPS |
 | **Transactional email** | Leave approved/rejected, password reset, daily "you didn't check in" reminders | Zoho ZeptoMail, Amazon SES, Resend, Brevo |

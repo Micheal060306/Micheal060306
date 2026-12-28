@@ -22,6 +22,12 @@ export default async function Operations() {
   return (
     <div>
       <PageHeader title="Operations" subtitle="Every HR service in one place. Pick a service to manage it." />
+      {process.env.NODE_ENV === "production" && !process.env.STORAGE_DIR && (
+        <p role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <b>Set STORAGE_DIR.</b> Selfies and documents are being saved inside the app folder, which your host may replace on the next deploy.
+          Add the environment variable <code>STORAGE_DIR</code> with a folder outside the app (for example <code>/home/your-user/zera-people-files</code>) and redeploy.
+        </p>
+      )}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Active employees" value={headcount} icon={<Users size={20} />} />
         <Stat label="Pending approvals" value={pending.length} accent="sun" icon={<Inbox size={20} />} hint={`${onLeave} on leave today`} />

@@ -34,7 +34,7 @@ From Hostinger's Node.js docs (checked December 2026):
 - Node.js / Next.js apps run on the **Business web hosting** and **Cloud** plans (hPanel → Websites → Add website → Node.js app). Deploy from GitHub or by uploading a zip. Application type `next`, build script `build`, Node 20 or 22.
 - Free SSL on your domain and subdomains, so camera, GPS and "Install app" work.
 - **Important:** files inside the app folder are **replaced on every deploy**. So:
-  - The database must be **Hostinger MySQL** (included in the plan), not the SQLite file used for local testing.
+  - The database is **Hostinger MySQL** (included in the plan). The app is built for MySQL/MariaDB.
   - Selfies must be saved **outside** the app folder: set `STORAGE_DIR` to a folder in your home directory, for example `/home/<your-user>/zera-people-files` (or use Cloudflare R2, below).
 - MySQL connection from a Node.js app uses host **`127.0.0.1`** (not `localhost`), port 3306:
   `DATABASE_URL="mysql://USER:PASSWORD@127.0.0.1:3306/DBNAME"`
@@ -54,12 +54,35 @@ From Hostinger's Node.js docs (checked December 2026):
 
 Rough size: one selfie is about 100 KB. 25 people × 2 selfies × 250 working days ≈ **1.25 GB a year**.
 
-## Going live checklist
-1. hPanel → Domains → add subdomain `people.zeralytics.in`.
-2. hPanel → Databases → create a MySQL database and user.
-3. Switch the app to MySQL (`provider = "mysql"` in `prisma/schema.prisma`, long text fields marked `@db.Text`) and create the tables (`npx prisma db push`).
-4. hPanel → Websites → Add website → Node.js app → connect the GitHub repo (or upload the zip), application type `next`.
-5. Environment variables: `DATABASE_URL`, `AUTH_SECRET` (long random text), `DATA_KEY` (`openssl rand -hex 32`), `STORAGE_DIR`.
-6. Create the first admin account (do **not** load the demo data on the live site: the demo accounts share one known password).
-7. Install SSL and turn on Force HTTPS.
-8. Sign in at `/admin`, add employees (Operations → Employees → Import CSV), send invite links.
+## Going live on Hostinger (Business plan), step by step
+
+**1. Subdomain.** hPanel → Domains → Subdomains → create `people` (gives `people.zeralytics.in`).
+
+**2. Database.** hPanel → Databases → MySQL Databases → create one. Note the database name, user and password (they start with `u123456789_`).
+
+**3. Files folder.** hPanel → File Manager → in your home folder (one level above `domains`) create a folder `zera-people-files`. Its full path looks like `/home/u123456789/zera-people-files`.
+
+**4. Add the app.** hPanel → Websites → Add website → Node.js app (“Push your code, we host it”) → choose the `people` subdomain.
+- Source: upload the `zera-people` zip, or connect GitHub (repository `Micheal060306/Micheal060306`; if it asks for a root folder, enter `zera-people`).
+- Application type: `next`. Build script: `build`. Node version: 22.
+
+**5. Environment variables** (same screen, or the site's Environment variables page):
+
+| Key | Value |
+|---|---|
+| `DATABASE_URL` | `mysql://DBUSER:DBPASSWORD@127.0.0.1:3306/DBNAME` (use `127.0.0.1`, not `localhost`) |
+| `AUTH_SECRET` | a long random text (64 characters) |
+| `DATA_KEY` | 64 hex characters. Keep a copy in a safe place: without it the saved ID and bank details can't be read |
+| `STORAGE_DIR` | the folder from step 3, e.g. `/home/u123456789/zera-people-files` |
+
+If the password has special characters (`@ : / # ?`), replace them in the URL: `@`→`%40`, `:`→`%3A`, `/`→`%2F`, `#`→`%23`, `?`→`%3F`.
+
+**6. Deploy.** The build creates the tables automatically. Later deploys update the tables but never delete data.
+
+**7. SSL.** hPanel → Security → SSL → install for `people.zeralytics.in`, then turn on Force HTTPS.
+
+**8. First admin.** Open `https://people.zeralytics.in`. A new installation shows the **setup page**: enter the organization name and your details. That account is the super admin. The page closes for good once it's used.
+
+**9. Add your team.** Admin panel → Operations → Employees → Add, or Import CSV. Then Settings → Users → Send invite and share each link. Add holidays (Operations → Time Off → Holidays) and office locations (Settings → Organization).
+
+**Backups:** hPanel → Databases and Files → Backups covers both the database and the files folder.

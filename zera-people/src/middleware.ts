@@ -4,7 +4,7 @@ import { COOKIE, verifySession } from "@/lib/session";
 export async function middleware(req: NextRequest) {
   const ok = await verifySession(req.cookies.get(COOKIE)?.value);
   const p = req.nextUrl.pathname;
-  const isLogin = p === "/login" || p === "/admin";
+  const isLogin = p === "/login" || p === "/admin" || p === "/setup";
   if (!ok && !isLogin) return NextResponse.redirect(new URL("/login", req.url));
   if (ok && (p === "/login" || p === "/")) return NextResponse.redirect(new URL("/home", req.url));
   // Admins go straight to the admin panel; anyone else is sent home by the Operations page itself.
