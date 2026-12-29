@@ -12,6 +12,8 @@ ErrorDocument 404 /404.html
 
 <IfModule mod_mime.c>
   AddType image/webp                 .webp
+  AddType video/mp4                  .mp4
+  AddType video/webm                 .webm
   AddType application/manifest+json  .webmanifest
   AddType application/xml            .xml
   AddCharset UTF-8 .html .css .js .xml .txt
@@ -97,6 +99,8 @@ ErrorDocument 404 /404.html
   ExpiresByType text/javascript        "access plus 1 week"
   ExpiresByType application/javascript "access plus 1 week"
   ExpiresByType image/webp             "access plus 1 month"
+  ExpiresByType video/mp4              "access plus 1 month"
+  ExpiresByType video/webm             "access plus 1 month"
   ExpiresByType image/jpeg             "access plus 1 month"
   ExpiresByType image/png              "access plus 1 month"
   ExpiresByType image/svg+xml          "access plus 1 month"
