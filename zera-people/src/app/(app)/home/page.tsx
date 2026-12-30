@@ -12,6 +12,8 @@ import { mapsLink } from "@/lib/geo";
 import { addDays, dateKey, fmtDate, fmtDuration, fmtHm, fmtTime, hmToMin, minutesOfDay, weekday } from "@/lib/time";
 import { PunchCard, ShiftCountdown } from "@/components/punch-card";
 import { Wall } from "@/components/wall";
+import { BirthdayBanner } from "@/components/birthday-banner";
+import { birthdaysOn } from "@/lib/birthdays";
 import { TodayPlan } from "@/components/work-plan";
 import { InstallBanner } from "@/components/install-app";
 import { SetupReminder } from "@/components/setup-guide";
@@ -103,7 +105,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <Link href="/profile" className="px-4 py-2.5 text-sm font-semibold text-muted hover:text-ink">Profile</Link>
         </div>
 
-        {tab === "feeds" ? <Wall posts={posts} departmentId={null} placeholder="Post to the organization wall…" /> : (
+        {tab === "feeds" ? <div className="space-y-4"><BirthdayBanner meId={user.id} departmentId={null} people={await birthdaysOn(today)} /><Wall posts={posts} departmentId={null} placeholder="Post to the organization wall…" /></div> : (
           <>
             <div className="card flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-brand-50 to-white p-5">
               <div>

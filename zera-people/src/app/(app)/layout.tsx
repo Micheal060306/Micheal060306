@@ -7,6 +7,9 @@ import { getSettings } from "@/lib/settings";
 import { WelcomeTour } from "@/components/welcome-tour";
 import { isAdmin } from "@/lib/roles";
 import { fmtHm, ordinal } from "@/lib/time";
+import { cookies } from "next/headers";
+import { COOKIE, sessionInfo } from "@/lib/session";
+import { SessionTimer } from "@/components/session-timer";
 
 function ago(d: Date) {
   const s = (Date.now() - d.getTime()) / 1000;
@@ -20,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   await runDailyJobs();
   const s = await getSettings();
+  const session = await sessionInfo((await cookies()).get(COOKIE)?.value);
   const [notes, unread, pending, onboarding] = await Promise.all([
     db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 12 }),
     db.notification.count({ where: { userId: user.id, read: false } }),
@@ -35,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       hasOnboarding={onboarding > 0}
     >
       {children}
+      {session && <SessionTimer endsAt={session.endsAt} />}
       {!user.welcomedAt && (
         <WelcomeTour firstName={user.preferredName || user.firstName || user.name.split(" ")[0]} orgName={s.orgName} admin={isAdmin(user)}
           rules={[

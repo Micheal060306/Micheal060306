@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { COOKIE, secretMissing, signSession } from "@/lib/session";
+import { COOKIE, SESSION_SECONDS, secretMissing, signSession } from "@/lib/session";
 import type { Result } from "./types";
 
 // Failed sign-ins per email and per network address, in memory (one Node process on the host).
@@ -41,7 +41,7 @@ export async function login(_: Result, fd: FormData): Promise<Result> {
     return { error: "This sign-in is for HR and admins. Employees sign in at the employee panel." };
   const jar = await cookies();
   jar.set(COOKIE, await signSession(user.id), {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: SESSION_SECONDS,
   });
   redirect(adminPanel ? "/operations" : "/home");
 }

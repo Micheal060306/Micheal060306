@@ -7,7 +7,7 @@ import { LoginForm } from "./form";
 
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ expired?: string }> }) {
   if (!(await db.user.count())) redirect("/setup");
   const features = [
     { icon: <Camera size={18} />, t: "Selfie check-in", d: "Verified attendance with a photo on every check-in and check-out." },
@@ -52,7 +52,7 @@ export default async function LoginPage() {
           </div>
           <h2 className="font-display text-2xl font-bold">Welcome back</h2>
           <p className="mt-1 text-sm text-muted">Employee panel · sign in with your work email.</p>
-          <LoginForm />
+          <LoginForm expired={(await searchParams).expired === "1"} />
           <p className="mt-6 text-center text-sm text-muted">HR or admin? <Link href="/admin" className="font-semibold text-brand-600 hover:underline">Sign in to the admin panel</Link></p>
         </div>
       </div>

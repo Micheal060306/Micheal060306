@@ -58,7 +58,7 @@ export default async function AttendanceSettings() {
             <Field label="Remind employees on day" hint="To regularize and apply pending leave for the month. 0 = off."><input type="number" min="0" max="28" name="monthlyReminderDay" className="input" defaultValue={s.monthlyReminderDay} /></Field>
             <Field label="Managers approve by day" hint="Managers with pending requests are reminded. Shorter months use their last day. 0 = off."><input type="number" min="0" max="31" name="approvalDeadlineDay" className="input" defaultValue={s.approvalDeadlineDay} /></Field>
           </Row>
-          <Toggle name="birthdayWishes" label="Birthday notifications" hint="Everyone gets a notification on each colleague's birthday (from the date of birth in their profile)." on={s.birthdayWishes === "1"} />
+          <Toggle name="birthdayWishes" label="Birthday notifications" hint="Everyone gets a notification on each colleague&apos;s birthday. The walls always show a highlighted birthday card, from the date of birth in each profile." on={s.birthdayWishes === "1"} />
         </Card>
         <div className="flex justify-end"><Submit>Save attendance settings</Submit></div>
       </ActionForm>

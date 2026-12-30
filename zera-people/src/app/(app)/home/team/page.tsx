@@ -5,17 +5,21 @@ import { db } from "@/lib/db";
 import { wallPosts } from "@/lib/wall";
 import { addDays, dateKey, fmtDate, fmtTime } from "@/lib/time";
 import { Wall } from "@/components/wall";
+import { BirthdayBanner } from "@/components/birthday-banner";
+import { birthdaysOn } from "@/lib/birthdays";
 import { Avatar, Card, Empty } from "@/components/ui";
 
 export default async function TeamSpace() {
   const me = await requireUser();
   const today = dateKey();
   if (!me.departmentId) return <Card><Empty title="You're not in a department yet" hint={isAdmin(me) ? "Create departments in the admin panel (Operations → Employees → Departments), then assign people to them." : "HR will add you to a department. Your team appears here once they do."} /></Card>;
-  const [dept, members, posts] = await Promise.all([
+  const [dept, members, posts, bdays] = await Promise.all([
     db.department.findUnique({ where: { id: me.departmentId } }),
     db.user.findMany({ where: { departmentId: me.departmentId, active: true }, include: { attendance: { where: { date: today } }, location: true }, orderBy: { name: "asc" } }),
     wallPosts(me.id, { departmentId: me.departmentId }),
+    birthdaysOn(today),
   ]);
+  // Department-mates first, then the rest of the company
   const inNow = members.filter((m) => m.attendance[0]);
   const recent = [...inNow].sort((a, b) => b.attendance[0].checkInAt.getTime() - a.attendance[0].checkInAt.getTime()).slice(0, 5);
   const locs = new Map<string, number>();
@@ -37,6 +41,7 @@ export default async function TeamSpace() {
           </div>
         </div>
         <h2 className="text-[15px] font-semibold">Department Wall</h2>
+        <BirthdayBanner meId={me.id} departmentId={me.departmentId} people={[...bdays.filter((b) => b.departmentId === me.departmentId), ...bdays.filter((b) => b.departmentId !== me.departmentId)]} />
         <Wall posts={posts} departmentId={me.departmentId} placeholder={`Post to the ${dept?.name} wall — @mention teammates`} />
       </div>
       <div className="space-y-5">

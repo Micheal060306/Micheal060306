@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { wallPosts } from "@/lib/wall";
 import { Wall } from "@/components/wall";
+import { BirthdayBanner } from "@/components/birthday-banner";
+import { birthdaysOn } from "@/lib/birthdays";
 import { Card } from "@/components/ui";
 
 const SERVICES = [
@@ -41,6 +43,7 @@ export default async function OrgOverview() {
           </div>
         </div>
         <h2 className="text-[15px] font-semibold">Organization Wall</h2>
+        <BirthdayBanner meId={me.id} departmentId={null} people={await birthdaysOn()} />
         <Wall posts={posts} placeholder="Share something with everyone at the company…" />
       </div>
       <div className="space-y-5">

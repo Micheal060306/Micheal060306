@@ -10,7 +10,7 @@ export const metadata = { title: "Admin panel · Zera People" };
 /** Separate sign-in for HR and admins. It lands on the Operations console. */
 export const dynamic = "force-dynamic";
 
-export default async function AdminLoginPage() {
+export default async function AdminLoginPage({ searchParams }: { searchParams: Promise<{ expired?: string }> }) {
   if (!(await db.user.count())) redirect("/setup");
   const points = [
     { icon: <Users size={18} />, t: "Employees & onboarding", d: "Records, candidates, documents and exits." },
@@ -30,7 +30,7 @@ export default async function AdminLoginPage() {
           </div>
           <h1 className="font-display text-2xl font-bold">Admin sign-in</h1>
           <p className="mt-1 text-sm text-muted">For HR and administrators only.</p>
-          <LoginForm panel="admin" />
+          <LoginForm panel="admin" expired={(await searchParams).expired === "1"} />
           <p className="mt-6 text-center text-sm text-muted">Not HR? <Link href="/login" className="font-semibold text-brand-600 hover:underline">Go to the employee sign-in</Link></p>
         </div>
       </div>

@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { COOKIE, signSession } from "@/lib/session";
+import { COOKIE, SESSION_SECONDS, signSession } from "@/lib/session";
 import { createBaseData } from "@/lib/bootstrap";
 import { audit } from "@/lib/notify";
 import type { Result } from "./types";
@@ -35,7 +35,7 @@ export async function createFirstAdmin(_: Result, fd: FormData): Promise<Result>
   }
   await audit({ id: userId, name }, "Set up the organization", "Setting", "setupDone", orgName);
   (await cookies()).set(COOKIE, await signSession(userId), {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 7,
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: SESSION_SECONDS,
   });
   redirect("/operations");
 }

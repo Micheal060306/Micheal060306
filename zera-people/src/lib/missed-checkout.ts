@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { pendingCount } from "./approvals";
 import { applyPolicy2027 } from "./bootstrap";
+import { birthdaysOn } from "./birthdays";
 import { db } from "./db";
 import { notify } from "./notify";
 import { getSettings } from "./settings";
@@ -77,21 +78,17 @@ export async function monthlyReminders(today: string) {
   }
 }
 
-/** Birthday notifications to everyone. 29 Feb birthdays are wished on 28 Feb in other years. */
+/** Birthday notifications to everyone. 29 Feb birthdays are wished on 28 Feb in other years. The walls also show a highlighted birthday card all day. */
 export async function birthdays(today: string) {
   if ((await getSettings()).birthdayWishes !== "1" || !(await claim("birthdays", today))) return;
-  const md = today.slice(5);
-  const leap = lastDayOfMonth(today.slice(0, 4) + "-02") === 29;
-  const mds = md === "02-28" && !leap ? ["02-28", "02-29"] : [md];
-  const people = (await db.user.findMany({ where: { active: true, dob: { not: null } }, select: { id: true, name: true, preferredName: true, dob: true } }))
-    .filter((u) => mds.includes(u.dob!.slice(5)));
+  const people = await birthdaysOn(today);
   if (!people.length) return;
   const everyone = await db.user.findMany({ where: { active: true }, select: { id: true } });
   for (const p of people) {
-    const name = p.preferredName || p.name;
+    const name = p.name;
     await notify(p.id, `Happy birthday, ${name.split(" ")[0]}!`, "Wishing you a wonderful year ahead from all of us.", "/home/org/birthdays");
     const others = everyone.filter((u) => u.id !== p.id);
-    if (others.length) await db.notification.createMany({ data: others.map((u) => ({ userId: u.id, title: `It's ${name}'s birthday today`, body: "Send your wishes!", link: "/home/org/birthdays" })) });
+    if (others.length) await db.notification.createMany({ data: others.map((u) => ({ userId: u.id, title: `It's ${name}'s birthday today`, body: "Send your wishes on the wall!", link: p.departmentId ? "/home/team" : "/home?tab=feeds" })) });
   }
 }
 
