@@ -14,7 +14,10 @@ const TYPES: Record<string, string> = {
 export async function GET(_: Request, { params }: { params: Promise<{ key: string[] }> }) {
   const me = await currentUser();
   if (!me) return new Response("Unauthorized", { status: 401 });
-  const key = (await params).key.join("/");
+  const parts = (await params).key;
+  // Reject "..", empty and odd segments before any access rule is checked (no "photos/../selfies/…").
+  if (!parts.length || parts.some((s) => !s || s === "." || s === ".." || s.includes("\\") || s.includes("\0"))) return new Response("Forbidden", { status: 403 });
+  const key = parts.join("/");
   let allowed = false;
   let download: string | null = null;
   if (key.startsWith("photos/")) allowed = true;
@@ -30,7 +33,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ key: strin
   try {
     const buf = await readStored(key);
     const ext = key.split(".").pop()!.toLowerCase();
-    const headers: Record<string, string> = { "Content-Type": TYPES[ext] ?? "application/octet-stream", "Cache-Control": "private, max-age=3600" };
+    const headers: Record<string, string> = { "Content-Type": TYPES[ext] ?? "application/octet-stream", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" };
     if (download && !/^(pdf|png|jpe?g|webp)$/.test(ext)) headers["Content-Disposition"] = `attachment; filename="${download.replace(/"/g, "")}"`;
     return new Response(new Uint8Array(buf), { headers });
   } catch {

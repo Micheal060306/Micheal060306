@@ -120,6 +120,7 @@ export async function addCandidate(_: Result, fd: FormData): Promise<Result> {
 /** Public: the candidate fills the pre-onboarding form via their link. */
 export async function submitCandidateForm(_: Result, fd: FormData): Promise<Result> {
   const token = str(fd, "token");
+  if (token.length < 16) return { error: "This link is no longer valid." };
   const c = await db.candidate.findUnique({ where: { token } });
   if (!c || c.status === "CONVERTED") return { error: "This link is no longer valid." };
   const sens = cleanSensitive(fd);
@@ -406,6 +407,7 @@ export async function sendInvite(userId: string) {
 /** Public: set a password from an invitation link. */
 export async function acceptInvite(_: Result, fd: FormData): Promise<Result> {
   const token = str(fd, "token"), p1 = String(fd.get("password") ?? ""), p2 = String(fd.get("confirm") ?? "");
+  if (token.length < 16) return { error: "This invitation has expired. Ask HR to resend it." };
   const u = await db.user.findUnique({ where: { inviteToken: token } });
   if (!u || !u.inviteExpires || u.inviteExpires < new Date() || !u.active) return { error: "This invitation has expired. Ask HR to resend it." };
   if (p1.length < 8) return { error: "Use at least 8 characters." };

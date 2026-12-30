@@ -3,11 +3,17 @@ import { useEffect, useState } from "react";
 import { Download, MonitorDown, Share, Smartphone, X } from "lucide-react";
 
 type BIP = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
-declare global { interface Window { __zpInstall?: BIP | null } }
+declare global { interface Window { __zpInstall?: BIP | null; __zpWarned?: boolean } }
 
 /** Registers the service worker and keeps Chrome's install prompt for later. Mounted once in the root layout. */
 export function PwaRegister() {
   useEffect(() => {
+    // Self-XSS warning for anyone told to paste something into the browser console.
+    if (!window.__zpWarned) {
+      window.__zpWarned = true;
+      console.log("%cStop!", "color:#8B3DFF;font-size:42px;font-weight:800");
+      console.log("%cThis is a browser feature for developers. If someone asked you to copy or paste something here, it is a scam that could give them access to your Zera People account.", "font-size:15px");
+    }
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
       navigator.serviceWorker?.register("/sw.js", { scope: "/" }).catch(() => {});
     }

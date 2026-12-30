@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.png", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Zera People", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }, // a private company app: keep it out of search engines
 };
 
 export const viewport: Viewport = {
