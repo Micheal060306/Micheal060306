@@ -4,8 +4,9 @@ import { requireUser } from "@/lib/auth";
 import { REPORTS, runReport } from "@/lib/reports";
 import { dateKey } from "@/lib/time";
 import { Card, PageHeader } from "@/components/ui";
+import { isDate } from "@/lib/time";
 
-const D = /^\d{4}-\d{2}-\d{2}$/;
+const D = { test: (s: string) => isDate(s) }; // strict: real calendar dates only
 export default async function ReportView({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ from?: string; to?: string }> }) {
   const me = await requireUser();
   const { key } = await params;

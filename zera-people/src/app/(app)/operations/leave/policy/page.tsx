@@ -25,9 +25,9 @@ export default async function LeaveSettings() {
           {types.map((t) => (
             <tr key={t.id} className={t.active ? "" : "opacity-50"}>
               <td><span className="mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: t.color }}>{t.code}</span>{t.name}</td>
-              <td>{t.isCompOff ? "—" : t.quarterlyCredit}</td><td>{t.isCompOff ? "On approval" : t.quarterlyCredit * 4}</td><td>{t.maxBalance || "No cap"}</td>
+              <td>{t.isCompOff ? "—" : t.halfYearlyCredit > 0 ? `${t.halfYearlyCredit} per half-year` : t.quarterlyCredit}</td><td>{t.isCompOff ? "On approval" : t.halfYearlyCredit > 0 ? t.halfYearlyCredit * 2 : t.quarterlyCredit * 4}</td><td>{t.maxBalance || "No cap"}</td>
               <td className="text-xs text-muted">{(() => { const p = parsePolicy(t.policy); const parts = [p.departments.length && `${p.departments.length} dept(s)`, p.employmentTypes.length && p.employmentTypes.join("/").toLowerCase(), p.genders.length && p.genders.join("/")].filter(Boolean); return parts.length ? parts.join(" · ") : "Everyone"; })()}</td>
-              <td className="space-x-1">{t.paid ? <Badge tone="green">paid</Badge> : <Badge tone="red">unpaid</Badge>}{t.carryForward && <Badge>carry forward</Badge>}{t.isCompOff && <Badge tone="blue">comp-off</Badge>}{!t.active && <Badge tone="gray">inactive</Badge>}</td>
+              <td className="space-x-1">{t.paid ? <Badge tone="green">paid</Badge> : <Badge tone="red">unpaid</Badge>}{t.carryForward && <Badge>carry forward</Badge>}{t.isCompOff && <Badge tone="blue">comp-off</Badge>}{t.restrictedOnly && <Badge tone="blue">restricted holidays</Badge>}{!t.active && <Badge tone="gray">inactive</Badge>}</td>
               <td><Link href={`/operations/leave/policy/${t.id}`} className="btn-ghost btn-sm" aria-label={`Edit ${t.name}`}><Pencil size={13} /></Link></td>
             </tr>
           ))}

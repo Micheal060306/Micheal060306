@@ -14,12 +14,13 @@ export const currentUser = cache(async () => {
     where: { id },
     include: { location: true, department: true, shift: true, manager: { select: { id: true, name: true, empCode: true, designation: true, photo: true } } },
   });
-  return user?.active ? user : null;
+  // A deactivated or sign-in-disabled account loses any session it still holds.
+  return user?.active && user.loginStatus !== "DISABLED" ? user : null;
 });
 
 export async function requireUser() {
   const u = await currentUser();
-  if (!u) redirect("/login");
+  if (!u) redirect("/login?signedout=1");
   return u;
 }
 export async function requireAdmin() {

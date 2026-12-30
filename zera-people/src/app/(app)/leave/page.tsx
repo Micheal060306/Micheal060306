@@ -5,6 +5,8 @@ import { balancesFor, ensureQuartersCredited } from "@/lib/leave";
 import { dateKey, fmtDate } from "@/lib/time";
 import { applyLeave } from "@/app/actions/leave";
 import { LeaveFields } from "@/components/leave-fields";
+import { YearNav } from "@/components/year-nav";
+import { pickYear } from "@/lib/year";
 import { upcomingRestricted } from "@/lib/rh-dates";
 import { FormModal, WithdrawButton } from "@/components/request-bits";
 import { Card, PageHeader, Status } from "@/components/ui";
@@ -17,7 +19,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const today = dateKey();
   const thisYear = Number(today.slice(0, 4));
-  const year = Number(sp.year) || thisYear;
+  const year = pickYear(sp.year);
   const [balances, requests, holidays, credits, rhDates] = await Promise.all([
     balancesFor(me.id, year),
     db.leaveRequest.findMany({ where: { userId: me.id, fromDate: { startsWith: String(year) } }, include: { leaveType: true }, orderBy: { fromDate: "desc" } }),
@@ -34,9 +36,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
     <div className="space-y-5">
       <PageHeader title="Leave Summary" subtitle={`Booked ${booked} day(s) in ${year}. Leave is credited at the start of each quarter.`}
         actions={<div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl border border-line bg-white p-1">
-            {[thisYear - 1, thisYear, thisYear + 1].map((y) => <a key={y} href={`?year=${y}`} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${y === year ? "bg-brand-500 text-white" : "text-muted"}`}>{y}</a>)}
-          </div>
+          <YearNav year={year} />
           {canApply && <FormModal label="Apply Leave" title="Apply leave" action={applyLeave} initiallyOpen={sp.apply === "1"}>
             <LeaveFields today={today} rhDates={rhDates} initialRh={sp.rh} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available - b.pending, restricted: b.type.restrictedOnly, note: "half" in b ? b.half : undefined }))} />
           </FormModal>}

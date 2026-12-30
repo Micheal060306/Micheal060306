@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/auth";
-import { dateKey } from "@/lib/time";
+import { pickYear } from "@/lib/year";
 import { HolidayAdmin } from "@/components/holiday-admin";
 
 export default async function WorkingDays({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   await requireAdmin();
-  const year = Number((await searchParams).year) || Number(dateKey().slice(0, 4));
+  const year = pickYear((await searchParams).year);
   return <HolidayAdmin working={true} year={year} />;
 }

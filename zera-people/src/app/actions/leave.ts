@@ -4,12 +4,13 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { availableFor, countLeaveDays, halfOf } from "@/lib/leave";
 import { audit, notifyApprover } from "@/lib/notify";
-import { dateKey, fmtDate } from "@/lib/time";
+import { addDays, dateKey, fmtDate } from "@/lib/time";
 import { isAdmin } from "@/lib/roles";
 import { applicable, checkRequest, parsePolicy } from "@/lib/policy";
 import type { Result } from "./types";
+import { isDate } from "@/lib/time";
 
-const D = /^\d{4}-\d{2}-\d{2}$/;
+const D = { test: (s: string) => isDate(s) }; // strict: real calendar dates only
 
 export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
   const me = await requireUser();
@@ -26,6 +27,9 @@ export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
   if (!["FULL", "FIRST_HALF", "SECOND_HALF"].includes(session)) return { error: "Invalid session." };
   if (!reason) return { error: "Please give a reason." };
   if (fromDate.slice(0, 4) !== toDate.slice(0, 4)) return { error: "A request can't span two calendar years — split it." };
+  const joined = dateKey(user.joinDate);
+  if (fromDate < joined) return { error: `Leave can't start before the joining date (${fmtDate(joined)}).` };
+  if (user.exitDate && toDate > dateKey(user.exitDate)) return { error: `Leave can't go past the last working day (${fmtDate(dateKey(user.exitDate))}).` };
   const type = await db.leaveType.findFirst({ where: { id: leaveTypeId, active: true } });
   if (!type) return { error: "Choose a leave type." };
   const policy = parsePolicy(type.policy);
@@ -68,11 +72,15 @@ export async function cancelLeave(id: string) {
   const r = await db.leaveRequest.findFirst({ where: { id, userId: user.id }, include: { leaveType: true } });
   if (!r || !["PENDING", "APPROVED"].includes(r.status)) return { error: "This request can't be cancelled." };
   if (r.status === "APPROVED" && r.fromDate <= dateKey()) return { error: "Leave that has started can't be cancelled. Contact HR." };
-  await db.$transaction(async (tx) => {
-    await tx.leaveRequest.update({ where: { id }, data: { status: "CANCELLED" } });
+  const changed = await db.$transaction(async (tx) => {
+    // Only if it is still in the state we read (an approver may have acted in the meantime).
+    const n = await tx.leaveRequest.updateMany({ where: { id, status: r.status }, data: { status: "CANCELLED" } });
+    if (!n.count) return false;
     if (r.status === "APPROVED" && r.leaveType.paid)
       await tx.leaveBalance.updateMany({ where: { userId: r.userId, leaveTypeId: r.leaveTypeId, year: Number(r.fromDate.slice(0, 4)) }, data: { used: { decrement: r.days } } });
+    return true;
   });
+  if (!changed) return { error: "This request was just decided. Refresh and try again." };
   await audit(user, "cancel", "LeaveRequest", id);
   revalidatePath("/leave", "layout");
   return { ok: true };
@@ -83,15 +91,20 @@ export async function requestCompOff(_: Result, fd: FormData): Promise<Result> {
   const workedDate = String(fd.get("workedDate") || "");
   const duration = String(fd.get("duration")) === "0.5" ? 0.5 : 1;
   const fromTime = String(fd.get("fromTime") || ""), toTime = String(fd.get("toTime") || "");
-  const expiryDate = String(fd.get("expiryDate") || "");
   const reason = String(fd.get("reason") || "").trim();
   if (!D.test(workedDate) || workedDate > dateKey()) return { error: "Choose the date you worked (today or earlier)." };
-  if (!D.test(expiryDate) || expiryDate < workedDate) return { error: "Expiry date must be after the worked date." };
+  // The expiry comes from HR's setting, not from the request.
+  const { getSettings } = await import("@/lib/settings");
+  const expiryDate = addDays(workedDate, Math.max(1, Number((await getSettings()).compOffExpiryDays) || 90));
+  if (expiryDate < dateKey()) return { error: `Comp-off must be requested within ${(await getSettings()).compOffExpiryDays} days of the day worked.` };
+  if (!/^\d{2}:\d{2}$/.test(fromTime) || !/^\d{2}:\d{2}$/.test(toTime) || toTime <= fromTime) return { error: "Enter the time you worked (to must be after from)." };
   if (!reason) return { error: "Please give a reason." };
   const { dayWeight, shiftFor, holidaysBetween } = await import("@/lib/shift");
   const shift = await shiftFor(user);
   const isHoliday = (await holidaysBetween(workedDate, workedDate, user.locationId)).length > 0;
-  if (!isHoliday && dayWeight(workedDate, shift) === 1) return { error: "Comp-off can only be requested for a holiday or weekly-off you worked on." };
+  const { workingDaysBetween } = await import("@/lib/shift");
+  const extraWorking = (await workingDaysBetween(workedDate, workedDate, user.locationId)).has(workedDate);
+  if (!isHoliday && (extraWorking || dayWeight(workedDate, shift) === 1)) return { error: "Comp-off can only be requested for a holiday or weekly-off you worked on." };
   const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: workedDate } } });
   if (!att || att.status === "ABSENT") return { error: "No completed attendance on that date (missing check-out). Regularize it first." };
   if (await db.compOff.findFirst({ where: { userId: user.id, workedDate, status: { in: ["PENDING", "APPROVED"] } } })) return { error: "A comp-off request already exists for that date." };

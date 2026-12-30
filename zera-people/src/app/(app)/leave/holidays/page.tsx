@@ -3,9 +3,10 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/roles";
 import { dateKey, fmtDate } from "@/lib/time";
-import { addHoliday, deleteHoliday } from "@/app/actions/admin";
-import { Field, Row } from "@/components/fields";
-import { ActionButton, FormModal } from "@/components/request-bits";
+import { deleteHoliday } from "@/app/actions/admin";
+import { pickYear } from "@/lib/year";
+import { YearNav } from "@/components/year-nav";
+import { ActionButton } from "@/components/request-bits";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import Link from "next/link";
 import { halfOf, restrictedStatus } from "@/lib/leave";
@@ -15,7 +16,7 @@ export default async function Holidays({ searchParams }: { searchParams: Promise
   const admin = isAdmin(me);
   const sp = await searchParams;
   const today = dateKey();
-  const year = Number(sp.year) || Number(today.slice(0, 4));
+  const year = pickYear(sp.year);
   const loc = sp.loc ?? me.locationId ?? "";
   const locations = await db.location.findMany({ orderBy: { name: "asc" } });
   const rhType = await db.leaveType.findFirst({ where: { restrictedOnly: true, active: true } });
@@ -26,18 +27,13 @@ export default async function Holidays({ searchParams }: { searchParams: Promise
     <div>
       <PageHeader title={`Holidays ${year}`} subtitle="Restricted holidays are optional — apply leave to take one."
         actions={<div className="flex flex-wrap items-center gap-2">
+          <YearNav year={year} extra={loc ? { loc } : {}} />
           <form className="flex gap-2">
-            <select name="year" defaultValue={year} className="input w-28">{[year - 1, year, year + 1].map((y) => <option key={y}>{y}</option>)}</select>
-            <select name="loc" defaultValue={loc} className="input w-44"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+            <input type="hidden" name="year" value={year} />
+            <select name="loc" defaultValue={loc} className="input w-44" aria-label="Location"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
             <button className="btn-ghost">View</button>
           </form>
-          {admin && <FormModal label="Add holiday" title="Add a holiday" action={addHoliday} submitLabel="Add">
-            <Row><Field label="Date"><input type="date" name="date" className="input" required /></Field><Field label="Name"><input name="name" className="input" required /></Field></Row>
-            <Row>
-              <Field label="Classification"><select name="classification" className="input"><option value="HOLIDAY">Company holiday</option><option value="RESTRICTED">Restricted holiday</option></select></Field>
-              <Field label="Location"><select name="locationId" className="input"><option value="">All locations</option>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
-            </Row>
-          </FormModal>}
+          {admin && <Link href={`/operations/leave/holidays?year=${year}`} className="btn-primary">Manage holidays</Link>}
         </div>} />
       {rhType && list.some((h) => h.classification === "RESTRICTED") && (
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
@@ -51,7 +47,7 @@ export default async function Holidays({ searchParams }: { searchParams: Promise
         </div>
       )}
       <Card pad={false}>
-        {list.length === 0 ? <p className="p-8 text-center text-sm text-muted">No holidays configured for {year}.</p> : (
+        {list.length === 0 ? <p className="p-8 text-center text-sm text-muted">No holidays have been added for {year} yet.</p> : (
           <table className="table"><thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Classification</th><th>Location</th><th />{admin && <th />}</tr></thead><tbody>
             {list.map((h) => (
               <tr key={h.id} className={h.date < today ? "opacity-60" : ""}>

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { REPORTS, runReport, toCsv } from "@/lib/reports";
 import { dateKey } from "@/lib/time";
+import { isDate } from "@/lib/time";
 
-const D = /^\d{4}-\d{2}-\d{2}$/;
+const D = { test: (s: string) => isDate(s) }; // strict: real calendar dates only
 export async function GET(req: Request, { params }: { params: Promise<{ key: string }> }) {
   const me = await currentUser();
   if (!me) return new NextResponse("Unauthorized", { status: 401 });

@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   // Who approves each request type: MANAGER (reporting manager; HR can also act) or HR (HR only)
   approvalRoute: '{"LEAVE":"MANAGER","COMPOFF":"MANAGER","REGULARIZATION":"MANAGER","PERMISSION":"MANAGER","TIMESHEET":"MANAGER","LETTER":"HR","EXIT":"HR"}',
   quickLinks: "",
+  compOffExpiryDays: "90", // a comp-off credit can be used up to this many days after the worked date
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 

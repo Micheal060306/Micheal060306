@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { decryptJson, encryptJson, cleanSensitive, type Sensitive } from "@/lib/crypto";
-import { getOrCreateBalance } from "@/lib/leave";
+import { getOrCreateBalance, halfOf } from "@/lib/leave";
 import { audit, notify, notifyAdmins } from "@/lib/notify";
 import { startOnboarding, type Form, type Step } from "@/lib/onboarding";
 import { EXIT_QUESTIONS, parseClearances } from "@/lib/exit";
@@ -16,10 +16,11 @@ import { dateKey, hmToMin } from "@/lib/time";
 import { runWorkflows, safeWebhook, TRIGGERS, ACTIONS } from "@/lib/workflows";
 import { decide, type Kind } from "./approvals";
 import type { Result } from "./types";
+import { isDate } from "@/lib/time";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const num = (fd: FormData, k: string) => Number(fd.get(k));
-const D = /^\d{4}-\d{2}-\d{2}$/;
+const D = { test: (s: string) => isDate(s) }; // strict: real calendar dates only
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const done = (p = "/", message = "Saved."): Result => { revalidatePath(p, "layout"); return { ok: true, message }; };
 
@@ -210,9 +211,26 @@ export async function adjustBalance(_: Result, fd: FormData): Promise<Result> {
   if (!userId || !leaveTypeId || !Number.isFinite(days) || days === 0 || Math.abs(days) > 365) return { error: "Choose an employee, a leave type and a non-zero number of days." };
   if (Math.round(days * 4) !== days * 4) return { error: "Use steps of 0.25 days." };
   if (!reason) return { error: "Give a reason for the adjustment." };
-  const bal = await getOrCreateBalance(userId, leaveTypeId, year);
-  await db.leaveBalance.update({ where: { id: bal.id }, data: { credited: { increment: days } } });
-  const t = await db.leaveType.findUniqueOrThrow({ where: { id: leaveTypeId } });
+  const [t, u] = await Promise.all([db.leaveType.findUnique({ where: { id: leaveTypeId } }), db.user.findUnique({ where: { id: userId } })]);
+  if (!t || !u) return { error: "That employee or leave type no longer exists." };
+  if (t.isCompOff) return { error: "Comp-off balance comes from approved comp-off requests. Add a comp-off request instead." };
+  const thisYear = Number(dateKey().slice(0, 4));
+  if (year > thisYear) return { error: `${year} hasn't started yet. Adjust it from 1 January ${year}, once its balance opens.` };
+  let balId: string;
+  if (t.restrictedOnly) {
+    // Restricted holidays are counted per half-year from their credit rows: adjust the current half's credit.
+    const h = halfOf(year === thisYear ? dateKey() : `${year}-12-31`);
+    const credit = await db.leaveCredit.findUnique({ where: { userId_leaveTypeId_year_quarter: { userId, leaveTypeId, year, quarter: h.quarter } } });
+    const base = credit ? credit.amount : t.halfYearlyCredit;
+    if (base + days < 0) return { error: `That would take ${h.label} below zero.` };
+    await db.leaveCredit.upsert({ where: { userId_leaveTypeId_year_quarter: { userId, leaveTypeId, year, quarter: h.quarter } }, create: { userId, leaveTypeId, year, quarter: h.quarter, amount: base + days }, update: { amount: { increment: days } } });
+    balId = (await getOrCreateBalance(userId, leaveTypeId, year)).id;
+  } else {
+    const bal = await getOrCreateBalance(userId, leaveTypeId, year);
+    await db.leaveBalance.update({ where: { id: bal.id }, data: { credited: { increment: days } } });
+    balId = bal.id;
+  }
+  const bal = { id: balId };
   await notify(userId, `Your ${t.name} balance was adjusted`, `${days > 0 ? "+" : ""}${days} day(s): ${reason}`, "/leave");
   await audit(me, "adjust", "LeaveBalance", bal.id, `${t.code} ${days > 0 ? "+" : ""}${days}: ${reason}`);
   return done("/", "Balance adjusted.");
@@ -230,17 +248,26 @@ export async function saveLeavePolicy(_: Result, fd: FormData): Promise<Result> 
     exceed: str(fd, "exceed") === "ALLOW" ? "ALLOW" : "BLOCK", allowHalfDay: fd.get("allowHalfDay") === "on",
     pastDays: int("pastDays", -1, 3650, DEFAULT_POLICY.pastDays), futureDays: int("futureDays", -1, 3650, DEFAULT_POLICY.futureDays),
     noticeDays: int("noticeDays", 0, 365, 0), minPerRequest: Math.max(0, Number(fd.get("minPerRequest")) || 0), maxPerRequest: Math.max(0, Number(fd.get("maxPerRequest")) || 0),
-    sandwich: fd.get("sandwich") === "on", adminOnly: fd.get("adminOnly") === "on",
+    sandwich: fd.get("sandwich") === "on", adminOnly: fd.get("adminOnly") === "on", halfCarry: fd.get("halfCarry") === "on",
   };
   const name = str(fd, "name"), code = str(fd, "code").toUpperCase();
   if (!name || !code) return { error: "Name and code are required (step 1)." };
   const perYear = Math.max(0, Number(fd.get("perYear")) || 0);
+  const kind = ["COMP_OFF", "RESTRICTED"].includes(str(fd, "kind")) ? str(fd, "kind") : "STANDARD";
+  const half = str(fd, "frequency") === "HALF_YEARLY" || kind === "RESTRICTED";
   const data = {
     name, code, color: str(fd, "color") || "#8B3DFF", unit: "DAY", description: str(fd, "description").slice(0, 500),
     validFrom: D.test(str(fd, "validFrom")) ? str(fd, "validFrom") : "", validTo: D.test(str(fd, "validTo")) ? str(fd, "validTo") : "",
-    paid: str(fd, "paid") !== "UNPAID", quarterlyCredit: Math.round((perYear / 4) * 100) / 100, maxBalance: Math.max(0, Number(fd.get("maxBalance")) || 0),
-    carryForward: fd.get("carryForward") === "on", isCompOff: fd.get("isCompOff") === "on", active: fd.get("active") !== "off", policy: JSON.stringify(policy),
+    paid: str(fd, "paid") !== "UNPAID",
+    quarterlyCredit: half ? 0 : Math.round((perYear / 4) * 100) / 100, halfYearlyCredit: half ? Math.round((perYear / 2) * 100) / 100 : 0,
+    maxBalance: Math.max(0, Number(fd.get("maxBalance")) || 0),
+    carryForward: kind === "RESTRICTED" ? false : fd.get("carryForward") === "on", isCompOff: kind === "COMP_OFF", restrictedOnly: kind === "RESTRICTED",
+    active: fd.get("active") !== "off", policy: JSON.stringify(kind === "RESTRICTED" ? { ...policy, allowHalfDay: false } : policy),
   };
+  if (data.restrictedOnly) {
+    const other = await db.leaveType.findFirst({ where: { restrictedOnly: true, active: true, ...(id ? { id: { not: id } } : {}) } });
+    if (other && data.active) return { error: `“${other.name}” is already the restricted-holiday leave type. Edit that one instead.` };
+  }
   try { if (id) await db.leaveType.update({ where: { id }, data }); else await db.leaveType.create({ data }); }
   catch (e) { if (String(e).includes("Unique")) return { error: "That code is already used." }; throw e; }
   await audit(me, id ? "update" : "create", "LeavePolicy", id, code);
@@ -359,6 +386,11 @@ export async function setAccountStatus(userId: string, status: "ENABLED" | "DISA
 }
 export async function sendInvite(userId: string) {
   const me = await requireAdmin();
+  const target = await db.user.findUnique({ where: { id: userId } });
+  if (!target) return { error: "That employee no longer exists." };
+  // An invite link sets a new password, so it can't be used on a super admin by anyone else, or on yourself.
+  if (target.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can invite a super admin." };
+  if (target.id === me.id) return { error: "You're already signed in. Change your password from your profile." };
   const token = randomBytes(24).toString("base64url");
   const u = await db.user.update({ where: { id: userId }, data: { loginStatus: "INVITED", inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400000) } });
   await audit(me, "invite", "Account", userId, u.email);
@@ -392,7 +424,7 @@ export async function changeRole(_: Result, fd: FormData): Promise<Result> {
 // ───────── Settings: generic keys ─────────
 const EDITABLE: (keyof Settings)[] = [
   "orgName", "website", "quickLinks", "orgType", "contactPerson", "contactPhone", "contactEmail", "orgAddress", "licenceCount",
-  "regularizationEnabled", "permissionEnabled", "blockCheckinOnLeave", "regularizationWindowDays", "permissionLimitMinutes", "absentOnMissedCheckout", "slotMinutes",
+  "regularizationEnabled", "permissionEnabled", "blockCheckinOnLeave", "regularizationWindowDays", "permissionLimitMinutes", "absentOnMissedCheckout", "slotMinutes", "compOffExpiryDays",
 ];
 export async function saveSettingKeys(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
@@ -401,6 +433,7 @@ export async function saveSettingKeys(_: Result, fd: FormData): Promise<Result> 
     if (!fd.has(k) && !fd.has(`${k}__checkbox`)) continue;
     let v = fd.has(`${k}__checkbox`) ? (fd.get(k) === "on" ? "1" : "0") : str(fd, k);
     if (["licenceCount", "regularizationWindowDays", "permissionLimitMinutes", "slotMinutes"].includes(k)) v = String(Math.max(0, Math.min(100000, Math.round(Number(v) || 0))));
+    if (k === "compOffExpiryDays") v = String(Math.max(1, Math.min(730, Math.round(Number(v) || 90))));
     if (k === "contactEmail" && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { error: "Enter a valid contact email." };
     if (k === "website" && v && !/^https?:\/\//.test(v)) return { error: "Website must start with https://" };
     vals[k] = v.slice(0, k === "quickLinks" ? 3000 : 500);

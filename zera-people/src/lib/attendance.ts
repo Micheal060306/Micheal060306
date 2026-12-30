@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { dateKey, eachDay, hmToMin } from "./time";
-import { dayWeight, holidaysBetween, shiftFor, shiftMinutes } from "./shift";
+import { dayWeight, holidaysBetween, shiftFor, shiftMinutes, workingDaysBetween } from "./shift";
 
 export type DayStatus = "PRESENT" | "LATE" | "HALF_DAY" | "ABSENT" | "LEAVE" | "HOLIDAY" | "WEEKOFF" | "UPCOMING";
 
@@ -11,20 +11,24 @@ export async function dayStatuses(user: U, from: string, to: string) {
   const shift = await shiftFor(user);
   const today = dateKey();
   const joined = dateKey(user.joinDate);
-  const [att, hol, leaves] = await Promise.all([
+  const [att, hol, leaves, working] = await Promise.all([
     db.attendance.findMany({ where: { userId: user.id, date: { gte: from, lte: to } }, orderBy: { date: "asc" } }),
     holidaysBetween(from, to, user.locationId),
     db.leaveRequest.findMany({ where: { userId: user.id, status: "APPROVED", fromDate: { lte: to }, toDate: { gte: from } }, include: { leaveType: true } }),
+    workingDaysBetween(from, to, user.locationId),
   ]);
   const byDate = new Map(att.map((a) => [a.date, a]));
   const holMap = new Map(hol.map((h) => [h.date, h.name]));
   return eachDay(from, to).map((d) => {
     const a = byDate.get(d) ?? null;
     const leave = leaves.find((l) => l.fromDate <= d && l.toDate >= d);
-    const weight = dayWeight(d, shift);
+    // Exceptional working days turn a weekly off into a full working day; holidays win over both.
+    const weight = holMap.has(d) ? 0 : working.has(d) ? 1 : dayWeight(d, shift);
     let status: DayStatus;
     let label = "";
-    if (a) status = a.status as DayStatus;
+    // A day auto-marked absent (missed check-out) that is covered by approved full-day leave counts as leave.
+    if (a && a.status === "ABSENT" && leave && leave.session === "FULL") { status = "LEAVE"; label = leave.leaveType.name; }
+    else if (a) status = a.status as DayStatus;
     else if (holMap.has(d)) { status = "HOLIDAY"; label = holMap.get(d)!; }
     else if (weight === 0) status = "WEEKOFF";
     else if (leave) { status = "LEAVE"; label = leave.leaveType.name + (leave.session !== "FULL" ? " (½)" : ""); }

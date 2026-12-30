@@ -41,6 +41,7 @@ export default async function AttendanceSettings() {
             <Field label="Regularization allowed for the last (days)"><input type="number" min="1" max="365" name="regularizationWindowDays" className="input" defaultValue={s.regularizationWindowDays} /></Field>
             <Field label="Hourly permission per month (minutes, 0 = no limit)"><input type="number" min="0" name="permissionLimitMinutes" className="input" defaultValue={s.permissionLimitMinutes} /></Field>
           </Row>
+          <Field label="Comp-off can be used within (days of the worked date)" hint="After this, an unused comp-off lapses."><input type="number" min="1" max="730" name="compOffExpiryDays" className="input w-40" defaultValue={s.compOffExpiryDays} /></Field>
         </Card>
         <div className="flex justify-end"><Submit>Save attendance settings</Submit></div>
       </ActionForm>

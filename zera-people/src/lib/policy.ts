@@ -17,12 +17,13 @@ export type LeavePolicy = {
   maxPerRequest: number; // 0 = no limit
   sandwich: boolean; // count weekly-offs/holidays inside the range
   adminOnly: boolean; // only HR can apply on the employee's behalf
+  halfCarry: boolean; // half-yearly credit: unused Jan–Jun allowance carries into Jul–Dec (otherwise it lapses on 30 June)
 };
 export const DEFAULT_POLICY: LeavePolicy = {
   effectiveAfterMonths: 0, accrual: "QUARTERLY", prorate: true, resetCarryMax: 0,
   departments: [], employmentTypes: [], genders: [], exceptUserIds: [],
   exceed: "BLOCK", allowHalfDay: true, pastDays: 30, futureDays: 365, noticeDays: 0, minPerRequest: 0, maxPerRequest: 0,
-  sandwich: false, adminOnly: false,
+  sandwich: false, adminOnly: false, halfCarry: false,
 };
 export function parsePolicy(json: string | null | undefined): LeavePolicy {
   try { return { ...DEFAULT_POLICY, ...(JSON.parse(json || "{}") as Partial<LeavePolicy>) }; } catch { return { ...DEFAULT_POLICY }; }

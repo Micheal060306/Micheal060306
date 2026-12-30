@@ -10,6 +10,9 @@ export function AccountActions({ id, status, self }: { id: string; status: strin
   if (self) return <span className="text-xs text-muted">You</span>;
   const invite = () => start(async () => {
     const r = await sendInvite(id);
+    if ("error" in r && r.error) { setErr(r.error); return; }
+    if (!("link" in r) || !r.link) return;
+    setErr("");
     const url = location.origin + r.link;
     setLink(url);
     try { await navigator.clipboard.writeText(url); } catch { /* shown below */ }

@@ -10,6 +10,7 @@ import { saveDataUrl } from "@/lib/storage";
 import { dateKey, fmtDate, hmToMin, minToHm, minutesOfDay } from "@/lib/time";
 import { audit, notifyApprover } from "@/lib/notify";
 import type { Result } from "./types";
+import { isDate } from "@/lib/time";
 
 type Loc = { lat: number; lng: number; accuracy: number };
 /** Location is for reference only: check-in/out never fails for lack of it; we keep the reason instead. */
@@ -17,7 +18,7 @@ type LocInput = { loc: Loc | null; locNote?: string };
 export type PlanRow = { startTime: string; endTime: string; projectId: string | null; task: string };
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
-const D = /^\d{4}-\d{2}-\d{2}$/;
+const D = { test: (s: string) => isDate(s) }; // strict: real calendar dates only
 const validLoc = (l: Loc | null): l is Loc => !!l && Number.isFinite(l.lat) && Number.isFinite(l.lng) && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180;
 function locFields(input: LocInput, office: { lat: number | null; lng: number | null } | null) {
   const l = validLoc(input.loc) ? input.loc : null;
@@ -50,7 +51,9 @@ export async function checkIn(input: { selfie: string; plan: PlanRow[] } & LocIn
 
   const shift = await shiftFor(user);
   const now = new Date();
-  const late = minutesOfDay(now) > hmToMin(shift.start) + shift.graceMinutes;
+  // On approved first-half leave the day starts at mid-shift, so arriving then isn't late.
+  const firstHalfOff = await db.leaveRequest.findFirst({ where: { userId: user.id, status: "APPROVED", session: "FIRST_HALF", fromDate: today } });
+  const late = !firstHalfOff && minutesOfDay(now) > hmToMin(shift.start) + shift.graceMinutes;
   const ua = (await headers()).get("user-agent") || "";
   const att = await db.attendance.create({
     data: {
@@ -58,7 +61,8 @@ export async function checkIn(input: { selfie: string; plan: PlanRow[] } & LocIn
       ...(({ lat, lng, accuracy, distance, note }) => ({ checkInLat: lat, checkInLng: lng, checkInAccuracy: accuracy, checkInDistanceM: distance, checkInLocNote: note }))(locFields(input, user.location)),
       source: /Mobi|Android|iPhone/i.test(ua) ? "MOBILE" : "WEB", status: late ? "LATE" : "PRESENT",
     },
-  });
+  }).catch((e) => { if (String(e).includes("Unique")) return null; throw e; }); // a second tap from another tab or a slow network
+  if (!att) return { error: "You have already checked in today." };
   await db.timeLog.createMany({
     data: plan.map((p) => ({
       userId: user.id, date: today, startTime: p.startTime, endTime: p.endTime, minutes: hmToMin(p.endTime) - hmToMin(p.startTime),
@@ -80,14 +84,15 @@ export async function checkOut(input: { selfie: string; note: string; updates: {
   const shift = await shiftFor(user);
   const now = new Date();
   const worked = Math.round((now.getTime() - att.checkInAt.getTime()) / 60000);
-  await db.attendance.update({
-    where: { id: att.id },
+  const done = await db.attendance.updateMany({
+    where: { id: att.id, checkOutAt: null },
     data: {
       checkOutAt: now, checkOutSelfie: await saveDataUrl(input.selfie, `selfies/${today}`, user.id),
       ...(({ lat, lng, accuracy, distance, note }) => ({ checkOutLat: lat, checkOutLng: lng, checkOutAccuracy: accuracy, checkOutDistanceM: distance, checkOutLocNote: note }))(locFields(input, user.location)),
       checkOutNote: (input.note || "").slice(0, 500), workMinutes: worked, status: worked < shift.halfDayMinutes ? "HALF_DAY" : att.status,
     },
   });
+  if (!done.count) return { error: "You have already checked out today." };
   const allowed = new Set(["DONE", "PARTIAL", "NOT_DONE", "PLANNED"]);
   for (const u of input.updates) {
     if (allowed.has(u.status)) await db.timeLog.updateMany({ where: { id: u.id, userId: user.id, timesheetId: null }, data: { status: u.status, remark: (u.remark || "").slice(0, 500) } });
@@ -202,7 +207,13 @@ export async function submitTimesheet(_: Result, fd: FormData): Promise<Result> 
   if (!logs.length) return { error: "No unsubmitted time logs in this period." };
   const minutes = logs.reduce((a, l) => a + l.minutes, 0);
   const ts = await db.timesheet.create({ data: { userId: user.id, name: String(fd.get("name") || `Timesheet ${fmtDate(fromDate, { day: "numeric", month: "short" })} – ${fmtDate(toDate)}`).slice(0, 120), fromDate, toDate, minutes } });
-  await db.timeLog.updateMany({ where: { id: { in: logs.map((l) => l.id) } }, data: { timesheetId: ts.id } });
+  // Claim only logs that are still free (a double submit must not leave an empty timesheet behind).
+  const n = await db.timeLog.updateMany({ where: { id: { in: logs.map((l) => l.id) }, timesheetId: null }, data: { timesheetId: ts.id } });
+  if (n.count !== logs.length) {
+    await db.timeLog.updateMany({ where: { timesheetId: ts.id }, data: { timesheetId: null } });
+    await db.timesheet.delete({ where: { id: ts.id } });
+    return { error: "These logs were just submitted. Refresh to see the timesheet." };
+  }
   await notifyApprover(user, `${user.name} submitted a timesheet`, ts.name);
   revalidatePath("/time");
   return { ok: true, message: `Timesheet submitted with ${logs.length} log(s).` };

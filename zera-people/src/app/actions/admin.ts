@@ -1,11 +1,12 @@
 "use server";
+import { isDate } from "@/lib/time";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { countLeaveDays, creditQuarter } from "@/lib/leave";
 import { ensureRestrictedType } from "@/lib/bootstrap";
-import { HOLIDAY_PRESETS, parseHolidayLines } from "@/lib/holiday-presets";
+import { parseHolidayLines } from "@/lib/holiday-import";
 import { parsePolicy } from "@/lib/policy";
 import { audit, notify } from "@/lib/notify";
 import { saveSettings, DEFAULT_SETTINGS } from "@/lib/settings";
@@ -158,9 +159,9 @@ async function recountLeaveOver(dates: string[]) {
 export async function addHoliday(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
   const date = str(fd, "date"), name = str(fd, "name");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !name) return { error: "Date and name are required." };
+  if (!isDate(date) || !name) return { error: "Date and name are required." };
   const cls = str(fd, "classification");
-  const data = { date, name, classification: cls === "RESTRICTED" || cls === "WORKING" ? cls : "HOLIDAY", locationId: str(fd, "locationId") || null };
+  const data = { date, name: name.slice(0, 120), classification: cls === "RESTRICTED" || cls === "WORKING" ? cls : "HOLIDAY", locationId: str(fd, "locationId") || null };
   if (data.classification === "RESTRICTED") await ensureRestrictedType(db);
   await db.holiday.upsert({ where: { date_name: { date, name } }, create: data, update: data });
   const n = await recountLeaveOver([date]);
@@ -175,7 +176,7 @@ async function saveHolidays(rows: { date: string; name: string; classification: 
     const data = { ...r, locationId };
     await db.holiday.upsert({ where: { date_name: { date: r.date, name: r.name } }, create: data, update: data });
   }
-  return recountLeaveOver(rows.filter((r) => r.classification === "HOLIDAY").map((r) => r.date));
+  return recountLeaveOver(rows.filter((r) => r.classification !== "RESTRICTED").map((r) => r.date));
 }
 
 export async function importHolidays(_: Result, fd: FormData): Promise<Result> {
@@ -189,14 +190,67 @@ export async function importHolidays(_: Result, fd: FormData): Promise<Result> {
   return { ok: true, message: `Saved ${rows.length} holiday(s): ${ch} company, ${rows.length - ch} restricted.${bad.length ? ` Skipped ${bad.length} line(s) that weren't dates.` : ""}${n ? ` ${n} leave request(s) recalculated.` : ""}` };
 }
 
-export async function loadHolidayPreset(year: string) {
+/** Edit one holiday. Changing a booked restricted holiday's date or kind is refused; company-holiday changes recount leave. */
+export async function updateHoliday(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
-  const preset = HOLIDAY_PRESETS[year];
-  if (!preset) return { error: "No ready-made calendar for that year." };
-  const n = await saveHolidays(preset.rows.map(([date, name, classification]) => ({ date, name, classification })), null);
-  await audit(me, "import", "Holiday", year, preset.title);
+  const id = str(fd, "id"), date = str(fd, "date"), name = str(fd, "name");
+  const h = await db.holiday.findUnique({ where: { id } });
+  if (!h) return { error: "That holiday no longer exists." };
+  if (!isDate(date) || !name) return { error: "Date and name are required." };
+  const cls = str(fd, "classification");
+  const classification = h.classification === "WORKING" ? "WORKING" : cls === "RESTRICTED" ? "RESTRICTED" : "HOLIDAY";
+  if (h.classification === "RESTRICTED" && (date !== h.date || classification !== "RESTRICTED")) {
+    const taken = await bookedRestricted(h.date);
+    if (taken) return { error: `${taken} restricted-holiday request(s) are booked on ${h.name}. Reject or cancel them before changing its date or kind.` };
+  }
+  const clash = await db.holiday.findFirst({ where: { date, name, id: { not: id } } });
+  if (clash) return { error: `${name} on ${date} already exists.` };
+  if (classification === "RESTRICTED") await ensureRestrictedType(db);
+  await db.holiday.update({ where: { id }, data: { date, name: name.slice(0, 120), classification, locationId: str(fd, "locationId") || null } });
+  const n = await recountLeaveOver([...new Set([h.date, date])]);
+  await audit(me, "update", "Holiday", id, `${h.date} ${h.name} → ${date} ${name} (${classification})`);
   revalidatePath("/", "layout");
-  return { ok: true, message: `${preset.title} loaded.${n ? ` ${n} leave request(s) recalculated.` : ""}` };
+  return { ok: true, message: `Holiday updated.${n ? ` ${n} leave request(s) recalculated.` : ""}` };
+}
+
+async function bookedRestricted(date: string) {
+  return db.leaveRequest.count({ where: { fromDate: date, status: { in: ["PENDING", "APPROVED"] }, leaveType: { restrictedOnly: true } } });
+}
+
+/** Copy last year's list into an empty year (same day and month). HR then corrects festival dates that move. */
+export async function copyHolidays(year: number, working: boolean) {
+  const me = await requireAdmin();
+  if (!Number.isInteger(year) || year < 1900 || year > 2200) return { error: "Choose a valid year." };
+  const where = (y: number) => ({ date: { startsWith: String(y) }, classification: working ? "WORKING" : { in: ["HOLIDAY", "RESTRICTED"] } });
+  if (await db.holiday.count({ where: where(year) })) return { error: `${year} already has entries. Clear it first or add the missing ones.` };
+  const prev = await db.holiday.findMany({ where: where(year - 1) });
+  if (!prev.length) return { error: `${year - 1} has nothing to copy.` };
+  const rows = prev.filter((h) => !(h.date.slice(5) === "02-29" && !(year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))))
+    .map((h) => ({ date: `${year}${h.date.slice(4)}`, name: h.name, classification: h.classification }));
+  if (rows.some((r) => r.classification === "RESTRICTED")) await ensureRestrictedType(db);
+  for (const r of rows) {
+    const loc = prev.find((p) => p.name === r.name && p.date.slice(4) === r.date.slice(4))?.locationId ?? null;
+    await db.holiday.upsert({ where: { date_name: { date: r.date, name: r.name } }, create: { ...r, locationId: loc }, update: {} });
+  }
+  await recountLeaveOver(rows.filter((r) => r.classification === "HOLIDAY").map((r) => r.date));
+  await audit(me, "import", "Holiday", String(year), `copied ${rows.length} from ${year - 1}`);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Remove every entry of a year (holidays page or exceptional working days page). Booked restricted holidays block it. */
+export async function clearHolidays(year: number, working: boolean) {
+  const me = await requireAdmin();
+  const list = await db.holiday.findMany({ where: { date: { startsWith: String(year) }, classification: working ? "WORKING" : { in: ["HOLIDAY", "RESTRICTED"] } } });
+  for (const h of list.filter((x) => x.classification === "RESTRICTED")) {
+    const taken = await bookedRestricted(h.date);
+    if (taken) return { error: `${taken} restricted-holiday request(s) are booked on ${h.name} (${h.date}). Reject or cancel them first.` };
+  }
+  await db.holiday.deleteMany({ where: { id: { in: list.map((h) => h.id) } } });
+  await recountLeaveOver(list.filter((h) => h.classification !== "RESTRICTED").map((h) => h.date));
+  await audit(me, "delete", "Holiday", String(year), `${list.length} entries`);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function deleteHoliday(id: string) {
@@ -204,11 +258,11 @@ export async function deleteHoliday(id: string) {
   const h = await db.holiday.findUnique({ where: { id } });
   if (!h) return;
   if (h.classification === "RESTRICTED") {
-    const taken = await db.leaveRequest.count({ where: { fromDate: h.date, status: { in: ["PENDING", "APPROVED"] }, leaveType: { restrictedOnly: true } } });
+    const taken = await bookedRestricted(h.date);
     if (taken) return { error: `${taken} restricted-holiday request(s) are booked on ${h.name}. Reject or cancel them first.` };
   }
   await db.holiday.delete({ where: { id } });
-  if (h.classification === "HOLIDAY") await recountLeaveOver([h.date]);
+  if (h.classification !== "RESTRICTED") await recountLeaveOver([h.date]);
   revalidatePath("/", "layout");
 }
 

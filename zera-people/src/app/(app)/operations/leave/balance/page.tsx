@@ -2,6 +2,7 @@ import { Scale } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { applicable, parsePolicy } from "@/lib/policy";
+import { pickYear } from "@/lib/year";
 import { dateKey } from "@/lib/time";
 import { adjustBalance } from "@/app/actions/ops";
 import { DataTable } from "@/components/data-table";
@@ -13,7 +14,7 @@ export default async function CustomizeBalance({ searchParams }: { searchParams:
   await requireAdmin();
   const sp = await searchParams;
   const thisYear = Number(dateKey().slice(0, 4));
-  const year = Number(sp.year) || thisYear;
+  const year = pickYear(sp.year);
   const types = await db.leaveType.findMany({ where: { active: true, isCompOff: false }, orderBy: { name: "asc" } });
   const type = types.find((t) => t.id === sp.type) ?? types[0];
   const [users, balances, history] = await Promise.all([
@@ -28,7 +29,7 @@ export default async function CustomizeBalance({ searchParams }: { searchParams:
       <PageHeader title="Customize balance" subtitle="Add or deduct days for one employee. Every change notifies them and is recorded."
         actions={<form className="flex flex-wrap gap-2">
           <select name="type" defaultValue={type?.id} className="input w-48">{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-          <select name="year" defaultValue={year} className="input w-28">{[thisYear - 1, thisYear, thisYear + 1].map((y) => <option key={y}>{y}</option>)}</select>
+          <input type="number" name="year" min={1900} max={2200} defaultValue={year} className="input w-28" aria-label="Year" />
           <button className="btn-ghost">View</button>
         </form>} />
       {type && <DataTable id="ops-balance" exportName={`balance-${type.code}-${year}`} logged

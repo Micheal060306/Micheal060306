@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getOrCreateBalance } from "@/lib/leave";
+import { dateKey } from "@/lib/time";
 import { audit, notify } from "@/lib/notify";
 import { isAdmin } from "@/lib/roles";
 import { shiftFor } from "@/lib/shift";
@@ -45,29 +46,33 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
   if (r.userId === me.id && me.role !== "SUPER_ADMIN") return { error: "You can't approve your own request." };
   const common = { status: decision, approverId: me.id, decidedAt: new Date(), remark: remark.slice(0, 500) };
   const approved = decision === "APPROVED";
+  // Claim the request atomically: if someone else decided it a moment ago, stop here (no double balance deduction).
+  const claim = { where: { id, status: "PENDING" }, data: common };
+  const n = await ({
+    LEAVE: () => db.leaveRequest.updateMany(claim), COMPOFF: () => db.compOff.updateMany(claim), REGULARIZATION: () => db.regularization.updateMany(claim),
+    PERMISSION: () => db.hourlyPermission.updateMany(claim), TIMESHEET: () => db.timesheet.updateMany(claim), LETTER: () => db.letterRequest.updateMany(claim),
+    EXIT: () => db.exitRequest.updateMany(claim),
+  })[kind]();
+  if (!n.count) return { error: "This request was just decided by someone else." };
 
   switch (kind) {
     case "LEAVE": {
       const lr = await db.leaveRequest.findUniqueOrThrow({ where: { id }, include: { leaveType: true } });
       const year = Number(lr.fromDate.slice(0, 4));
-      if (approved && lr.leaveType.paid) await getOrCreateBalance(lr.userId, lr.leaveTypeId, year);
-      await db.$transaction(async (tx) => {
-        await tx.leaveRequest.update({ where: { id }, data: common });
-        if (approved && lr.leaveType.paid)
-          await tx.leaveBalance.update({ where: { userId_leaveTypeId_year: { userId: lr.userId, leaveTypeId: lr.leaveTypeId, year } }, data: { used: { increment: lr.days } } });
-      });
+      // A year that hasn't started has no balance row yet; its approved days are counted when the row is created.
+      const store = approved && lr.leaveType.paid && year <= Number(dateKey().slice(0, 4));
+      const key = { userId_leaveTypeId_year: { userId: lr.userId, leaveTypeId: lr.leaveTypeId, year } };
+      // A newly created row already counts this (now approved) request, so only an existing row is incremented.
+      if (store && !(await db.leaveBalance.findUnique({ where: key }))) await getOrCreateBalance(lr.userId, lr.leaveTypeId, year);
+      else if (store)
+          await db.leaveBalance.update({ where: { userId_leaveTypeId_year: { userId: lr.userId, leaveTypeId: lr.leaveTypeId, year } }, data: { used: { increment: lr.days } } });
       break;
     }
-    case "COMPOFF": await db.compOff.update({ where: { id }, data: common }); break;
-    case "PERMISSION": await db.hourlyPermission.update({ where: { id }, data: common }); break;
     case "TIMESHEET":
-      await db.timesheet.update({ where: { id }, data: common });
       if (decision === "REJECTED") await db.timeLog.updateMany({ where: { timesheetId: id }, data: { timesheetId: null } });
       break;
-    case "LETTER": await db.letterRequest.update({ where: { id }, data: common }); break;
     case "REGULARIZATION": {
       const rg = (await db.regularization.findUnique({ where: { id } }))!;
-      await db.regularization.update({ where: { id }, data: common });
       if (approved) {
         const shift = await shiftFor(r.user);
         const at = (hm: string) => new Date(`${rg.date}T${hm}:00+05:30`);
@@ -85,7 +90,7 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
       const ex = (await db.exitRequest.findUnique({ where: { id } }))!;
       const checklist = JSON.stringify(["Return laptop & ID card", "Knowledge transfer to team", "Remove email & tool access", "Exit interview", "Full & final settlement", "Issue relieving & experience letter"].map((item) => ({ item, done: false })));
       const clearances = JSON.stringify(["IT assets", "Finance", "HR", "Reporting manager"].map((dept) => ({ dept, done: false, by: "", at: "" })));
-      await db.exitRequest.update({ where: { id }, data: { ...common, approvedLwd: approved ? ex.requestedLwd : null, checklist: approved ? checklist : ex.checklist, clearances: approved ? clearances : ex.clearances } });
+      await db.exitRequest.update({ where: { id }, data: { approvedLwd: approved ? ex.requestedLwd : null, checklist: approved ? checklist : ex.checklist, clearances: approved ? clearances : ex.clearances } });
       if (approved) await db.user.update({ where: { id: ex.userId }, data: { exitDate: new Date(ex.requestedLwd + "T00:00:00Z") } });
       break;
     }

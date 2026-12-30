@@ -62,3 +62,9 @@ export function addDays(key: string, n: number) {
 export function quarterOf(key: string) {
   return Math.floor((Number(key.slice(5, 7)) - 1) / 3) + 1;
 }
+/** A real calendar date as YYYY-MM-DD (rejects 2027-02-31, which Date.parse would quietly roll over). */
+export function isDate(s: unknown): s is string {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { dayWeight, holidaysBetween, shiftFor } from "@/lib/shift";
 import { addDays, dateKey, fmtDate, fmtTime } from "@/lib/time";
 import { requestCompOff } from "@/app/actions/leave";
+import { getSettings } from "@/lib/settings";
 import { Field, Row } from "@/components/fields";
 import { FormModal, WithdrawButton } from "@/components/request-bits";
 import { Card, PageHeader, Status } from "@/components/ui";
@@ -12,10 +13,11 @@ export default async function CompOffPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const today = dateKey(), from = addDays(today, -60);
   const shift = await shiftFor(me);
-  const [rows, att, hol] = await Promise.all([
+  const [rows, att, hol, cfg] = await Promise.all([
     db.compOff.findMany({ where: { userId: me.id }, orderBy: { createdAt: "desc" } }),
     db.attendance.findMany({ where: { userId: me.id, date: { gte: from, lte: today } }, orderBy: { date: "desc" } }),
     holidaysBetween(from, today, me.locationId),
+    getSettings(),
   ]);
   const holSet = new Set(hol.map((h) => h.date));
   const eligible = att.filter((a) => a.status !== "ABSENT").filter((a) => holSet.has(a.date) || dayWeight(a.date, shift) < 1);
@@ -31,7 +33,7 @@ export default async function CompOffPage({ searchParams }: { searchParams: Prom
             <Field label="From"><input type="time" name="fromTime" className="input" defaultValue={shift.start} /></Field>
             <Field label="To"><input type="time" name="toTime" className="input" defaultValue={shift.end} /></Field>
           </Row>
-          <Field label="Expires on" hint="Typically 60–90 days after the worked date."><input type="date" name="expiryDate" className="input" required defaultValue={addDays(today, 90)} /></Field>
+          <p className="text-xs text-muted">Once approved, it can be used within {cfg.compOffExpiryDays} days of the day you worked.</p>
           <Field label="Reason"><textarea name="reason" className="input" required /></Field>
         </FormModal>} />
       <div className="grid gap-5 lg:grid-cols-[1fr_300px]">

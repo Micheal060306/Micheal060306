@@ -5,6 +5,13 @@ export async function middleware(req: NextRequest) {
   const ok = await verifySession(req.cookies.get(COOKIE)?.value);
   const p = req.nextUrl.pathname;
   const isLogin = p === "/login" || p === "/admin" || p === "/setup";
+  // The app sends a valid-looking session here when its account was deactivated or disabled: drop the cookie
+  // (otherwise /login would bounce back to /home, and /home back to /login, forever).
+  if (isLogin && req.nextUrl.searchParams.has("signedout")) {
+    const res = NextResponse.next();
+    res.cookies.delete(COOKIE);
+    return res;
+  }
   if (!ok && !isLogin) return NextResponse.redirect(new URL("/login", req.url));
   if (ok && (p === "/login" || p === "/")) return NextResponse.redirect(new URL("/home", req.url));
   // Admins go straight to the admin panel; anyone else is sent home by the Operations page itself.

@@ -7,7 +7,7 @@ import { DEFAULT_POLICY, parsePolicy } from "@/lib/policy";
 import { PolicyWizard, type WizardType } from "@/components/policy-wizard";
 import { PageHeader } from "@/components/ui";
 
-const BLANK: WizardType = { name: "", code: "", color: "#8B3DFF", unit: "DAY", description: "", validFrom: "", validTo: "", paid: true, quarterlyCredit: 0, maxBalance: 0, carryForward: true, isCompOff: false, active: true };
+const BLANK: WizardType = { name: "", code: "", color: "#8B3DFF", unit: "DAY", description: "", validFrom: "", validTo: "", paid: true, quarterlyCredit: 0, halfYearlyCredit: 0, maxBalance: 0, carryForward: true, isCompOff: false, restrictedOnly: false, active: true };
 
 export default async function PolicyEditor({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();

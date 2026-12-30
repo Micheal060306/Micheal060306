@@ -112,7 +112,7 @@ export async function toggleLike(postId: string) {
   const me = await requireUser();
   const existing = await db.like.findUnique({ where: { postId_userId: { postId, userId: me.id } } });
   if (existing) await db.like.delete({ where: { id: existing.id } });
-  else await db.like.create({ data: { postId, userId: me.id } });
+  else await db.like.create({ data: { postId, userId: me.id } }).catch(() => null); // double tap: already liked
   revalidatePath("/home", "layout");
 }
 export async function addComment(postId: string, body: string) {

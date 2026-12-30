@@ -23,7 +23,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ key: strin
     allowed = atts.length > 0 && (isAdmin(me) || atts.some((a) => a.userId === me.id || a.user.managerId === me.id));
   } else if (key.startsWith("docs/")) {
     const f = await db.fileDoc.findFirst({ where: { key } });
-    allowed = !!f && (f.scope === "ORG" || isAdmin(me) || f.departmentId === me.departmentId);
+    allowed = !!f && (f.scope === "ORG" || isAdmin(me) || (f.scope === "DEPARTMENT" && !!f.departmentId && f.departmentId === me.departmentId));
     download = f?.fileName ?? null;
   }
   if (!allowed) return new Response("Forbidden", { status: 403 });

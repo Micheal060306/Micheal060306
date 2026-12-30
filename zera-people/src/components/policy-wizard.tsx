@@ -8,7 +8,7 @@ import { Check, Field, Row } from "./fields";
 import { cx } from "./ui";
 
 type O = { id: string; name: string };
-export type WizardType = { id?: string; name: string; code: string; color: string; unit: string; description: string; validFrom: string; validTo: string; paid: boolean; quarterlyCredit: number; maxBalance: number; carryForward: boolean; isCompOff: boolean; active: boolean };
+export type WizardType = { id?: string; name: string; code: string; color: string; unit: string; description: string; validFrom: string; validTo: string; paid: boolean; quarterlyCredit: number; halfYearlyCredit: number; maxBalance: number; carryForward: boolean; isCompOff: boolean; restrictedOnly: boolean; active: boolean };
 const STEPS = ["Details", "Entitlement", "Applicability", "Restrictions"];
 
 function Multi({ name, options, selected, hint }: { name: string; options: O[]; selected: string[]; hint: string }) {
@@ -52,17 +52,24 @@ export function PolicyWizard({ t, p, depts, people }: { t: WizardType; p: LeaveP
         <Row><Field label="Colour"><input type="color" name="color" className="input h-11 p-1" defaultValue={t.color} /></Field>
           <Field label="Status"><select name="active" className="input" defaultValue={t.active ? "on" : "off"}><option value="on">Active</option><option value="off">Inactive</option></select></Field></Row>
         <Field label="Description"><textarea name="description" rows={2} className="input" defaultValue={t.description} /></Field>
-        <Check name="isCompOff" label="Comp-off type (balance comes from approved comp-off requests)" defaultChecked={t.isCompOff} />
+        <Field label="Kind of leave" hint="Restricted holiday: can only be taken on a date marked “Restricted” in Holidays, one full day at a time.">
+          <select name="kind" className="input" defaultValue={t.restrictedOnly ? "RESTRICTED" : t.isCompOff ? "COMP_OFF" : "STANDARD"}>
+            <option value="STANDARD">Standard leave</option><option value="COMP_OFF">Comp-off (balance comes from approved comp-off requests)</option><option value="RESTRICTED">Restricted holiday (optional holidays)</option>
+          </select>
+        </Field>
       </div>
 
       <div className={show(1)}>
-        <Row><Field label="Entitlement per year (days)" hint="Credited every quarter: one quarter of this."><input type="number" step="0.5" min="0" name="perYear" className="input" defaultValue={t.quarterlyCredit * 4} /></Field>
-          <Field label="Effective after (months from joining)"><input type="number" min="0" name="effectiveAfterMonths" className="input" defaultValue={p.effectiveAfterMonths} /></Field></Row>
+        <Row><Field label="Entitlement per year (days)" hint="Split equally across the credit periods."><input type="number" step="0.5" min="0" name="perYear" className="input" defaultValue={t.halfYearlyCredit > 0 ? t.halfYearlyCredit * 2 : t.quarterlyCredit * 4} /></Field>
+          <Field label="Credited"><select name="frequency" className="input" defaultValue={t.halfYearlyCredit > 0 ? "HALF_YEARLY" : "QUARTERLY"}>
+            <option value="QUARTERLY">Every quarter (1 Jan, 1 Apr, 1 Jul, 1 Oct)</option><option value="HALF_YEARLY">Every half-year (1 Jan, 1 Jul)</option></select></Field></Row>
+        <Row><Field label="Effective after (months from joining)"><input type="number" min="0" name="effectiveAfterMonths" className="input" defaultValue={p.effectiveAfterMonths} /></Field><div /></Row>
         <Row><Field label="Maximum balance (0 = no cap)"><input type="number" step="0.5" min="0" name="maxBalance" className="input" defaultValue={t.maxBalance} /></Field>
           <Field label="Carry forward at most (days, 0 = no extra cap)"><input type="number" min="0" name="resetCarryMax" className="input" defaultValue={p.resetCarryMax} /></Field></Row>
         <div className="flex flex-wrap gap-5">
           <Check name="carryForward" label="Carry forward unused balance to next year" defaultChecked={t.carryForward} />
           <Check name="prorate" label="Pro-rate the joining quarter" defaultChecked={p.prorate} />
+          <Check name="halfCarry" label="Restricted holidays: unused Jan–Jun days carry into Jul–Dec (otherwise they lapse on 30 June)" defaultChecked={p.halfCarry} />
         </div>
       </div>
 
