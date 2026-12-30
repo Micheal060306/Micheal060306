@@ -9,9 +9,9 @@ type FlowProps = Omit<ComponentProps<typeof PunchFlow>, "mode" | "onClose" | "on
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Profile card with live status, running timer since check-in and the Check-in / Check-out button. */
-export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow }: {
+export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow, closedNote }: {
   user: { name: string; empCode: string; designation: string; photo: string | null };
-  state: "none" | "in" | "out"; checkInAt?: string; checkOutLabel?: string; mapUrl?: string; flow: FlowProps;
+  state: "none" | "in" | "out"; checkInAt?: string; checkOutLabel?: string; mapUrl?: string; flow: FlowProps; closedNote?: string;
 }) {
   const [now, setNow] = useState<number | null>(null);
   const [open, setOpen] = useState<null | "in" | "out">(null);
@@ -45,8 +45,10 @@ export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow 
         {state !== "none" && <div className="mt-1 text-xs text-muted">In {inLabel}{state === "out" && ` · Out ${checkOutLabel}`}</div>}
         {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-500 hover:underline"><MapPin size={12} /> Check-in location</a>}
         <div className="mt-4 w-full">
-          {state === "none" && <button onClick={() => setOpen("in")} className="pulse-ring flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-semibold text-white hover:bg-emerald-600"><Fingerprint size={18} /> Check-in</button>}
-          {state === "in" && <button onClick={() => setOpen("out")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600"><LogOut size={18} /> Check-out</button>}
+          {closedNote && state !== "out" && <div className="rounded-xl bg-amber-50 px-3 py-3 text-left text-xs font-semibold text-amber-800">{closedNote}
+            <div className="mt-2 flex gap-2"><a href="/leave?apply=1" className="btn-ghost btn-sm">Apply leave</a><a href={`/attendance/regularization?new=1`} className="btn-ghost btn-sm">Regularize</a></div></div>}
+          {!closedNote && state === "none" && <button onClick={() => setOpen("in")} className="pulse-ring flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-semibold text-white hover:bg-emerald-600"><Fingerprint size={18} /> Check-in</button>}
+          {!closedNote && state === "in" && <button onClick={() => setOpen("out")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600"><LogOut size={18} /> Check-out</button>}
           {state === "out" && <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 py-3 text-sm font-semibold text-emerald-700"><CheckCircle2 size={18} /> Checked out</div>}
         </div>
       </div>

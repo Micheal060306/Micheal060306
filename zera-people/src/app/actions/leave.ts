@@ -7,6 +7,7 @@ import { audit, notifyApprover } from "@/lib/notify";
 import { addDays, dateKey, fmtDate } from "@/lib/time";
 import { isAdmin } from "@/lib/roles";
 import { applicable, checkRequest, parsePolicy } from "@/lib/policy";
+import { getSettings } from "@/lib/settings";
 import type { Result } from "./types";
 import { isDate } from "@/lib/time";
 
@@ -45,10 +46,22 @@ export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
   } else days = await countLeaveDays(user, fromDate, toDate, session, policy.sandwich);
   const ruleErr = checkRequest(policy, { fromDate, toDate, session, days, today: dateKey(), byAdmin: !!onBehalf });
   if (ruleErr) return { error: ruleErr };
+  if (!onBehalf) {
+    // Company rule: leave can be applied only for the last N and next N days (Settings → Attendance).
+    const cfg = await getSettings();
+    const past = Number(cfg.requestPastDays), ahead = Number(cfg.requestFutureDays), today = dateKey();
+    const diff = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
+    if (past > 0 && diff(today, fromDate) > past) return { error: `Leave can be applied for at most the last ${past} days.` };
+    if (ahead > 0 && diff(toDate, today) > ahead) return { error: `Leave can be applied at most ${ahead} days ahead.` };
+  }
+  if (policy.eventBased && policy.eventLimit > 0) {
+    const taken = await db.leaveRequest.count({ where: { userId: user.id, leaveTypeId: type.id, status: { in: ["PENDING", "APPROVED"] }, ...(policy.eventScope === "YEAR" ? { fromDate: { startsWith: fromDate.slice(0, 4) } } : {}) } });
+    if (taken >= policy.eventLimit) return { error: `${type.name} can be taken ${policy.eventLimit === 1 ? "once" : `${policy.eventLimit} times`} ${policy.eventScope === "YEAR" ? "a year" : "during your employment"}, and it's already used.` };
+  }
   if (days <= 0) return { error: "Those dates are all holidays or weekly-offs." };
   const overlap = await db.leaveRequest.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { lte: toDate }, toDate: { gte: fromDate } } });
   if (overlap) return { error: "You already have a leave request covering some of these dates." };
-  if (type.paid) {
+  if (type.paid && !policy.eventBased) {
     const available = await availableFor(user, type, fromDate);
     if (type.restrictedOnly && days > available) return { error: `You've used your restricted holidays for ${halfOf(fromDate).label} (${type.halfYearlyCredit} per half-year).` };
     if (days > available && policy.exceed === "BLOCK") return { error: `Insufficient ${type.name} balance: ${Math.max(0, available)} day(s) available on ${fmtDate(fromDate)}, ${days} requested.` };
@@ -94,8 +107,10 @@ export async function requestCompOff(_: Result, fd: FormData): Promise<Result> {
   const reason = String(fd.get("reason") || "").trim();
   if (!D.test(workedDate) || workedDate > dateKey()) return { error: "Choose the date you worked (today or earlier)." };
   // The expiry comes from HR's setting, not from the request.
-  const { getSettings } = await import("@/lib/settings");
-  const expiryDate = addDays(workedDate, Math.max(1, Number((await getSettings()).compOffExpiryDays) || 90));
+  const cfg = await getSettings();
+  const past = Number(cfg.requestPastDays);
+  if (past > 0 && Math.round((Date.parse(dateKey()) - Date.parse(workedDate)) / 86400000) > past) return { error: `Comp-off can be requested for days worked in the last ${past} days.` };
+  const expiryDate = addDays(workedDate, Math.max(1, Number(cfg.compOffExpiryDays) || 90));
   if (expiryDate < dateKey()) return { error: `Comp-off must be requested within ${(await getSettings()).compOffExpiryDays} days of the day worked.` };
   if (!/^\d{2}:\d{2}$/.test(fromTime) || !/^\d{2}:\d{2}$/.test(toTime) || toTime <= fromTime) return { error: "Enter the time you worked (to must be after from)." };
   if (!reason) return { error: "Please give a reason." };

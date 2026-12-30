@@ -1,13 +1,13 @@
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { dateKey, fmtDate, minToHm } from "@/lib/time";
+import { addDays, dateKey, fmtDate, isDate, minToHm } from "@/lib/time";
 import { requestPermission } from "@/app/actions/attendance";
 import { Field, Row } from "@/components/fields";
 import { FormModal, WithdrawButton } from "@/components/request-bits";
 import { Card, PageHeader, Status } from "@/components/ui";
 
-export default async function Permission({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+export default async function Permission({ searchParams }: { searchParams: Promise<{ new?: string; date?: string }> }) {
   const me = await requireUser();
   const sp = await searchParams;
   const today = dateKey(), month = today.slice(0, 7);
@@ -16,9 +16,10 @@ export default async function Permission({ searchParams }: { searchParams: Promi
   const used = rows.filter((r) => r.date.startsWith(month) && ["PENDING", "APPROVED"].includes(r.status)).reduce((a, r) => a + r.minutes, 0);
   return (
     <div>
-      <PageHeader title="Hourly Permission" subtitle={limit ? `Monthly limit ${minToHm(limit)} h · used ${minToHm(used)} h this month · ${minToHm(Math.max(0, limit - used))} h left` : "Short leave by the hour."}
+      <PageHeader title="Hourly Permission" subtitle={`${limit ? `Monthly limit ${minToHm(limit)} h · used ${minToHm(used)} h this month · ${minToHm(Math.max(0, limit - used))} h left` : "Short leave by the hour."}${Number(s.permissionMaxMinutes) ? ` · up to ${minToHm(Number(s.permissionMaxMinutes))} h at a time` : ""}. Covers a short day so it isn't counted as leave.`}
         actions={<FormModal label="Request permission" title="Hourly permission" action={requestPermission} initiallyOpen={sp.new === "1"}>
-          <Field label="Date"><input type="date" name="date" className="input" required defaultValue={today} /></Field>
+          <Field label="Date"><input type="date" name="date" className="input" required defaultValue={isDate(sp.date) ? sp.date : today}
+            min={Number(s.requestPastDays) ? addDays(today, -Number(s.requestPastDays)) : undefined} max={Number(s.requestFutureDays) ? addDays(today, Number(s.requestFutureDays)) : undefined} /></Field>
           <Row>
             <Field label="From"><input type="time" name="fromTime" className="input" required /></Field>
             <Field label="To"><input type="time" name="toTime" className="input" required /></Field>

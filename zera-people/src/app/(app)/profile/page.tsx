@@ -54,7 +54,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           ["Employee ID", u.empCode], ["Email", u.email], ["Department", u.department?.name], ["Designation", u.designation],
           ["Reporting manager", u.manager?.name], ["Direct reports", String(u._count.reports)], ["Date of joining", fmtDate(dateKey(u.joinDate))],
           ["Experience here", `${yrs} yr${yrs === 1 ? "" : "s"}`], ["Employee type", u.employeeType.toLowerCase()], ["Work location", u.location?.name],
-          ["Shift", `${shift.name} · ${fmtHm(shift.start)} – ${fmtHm(shift.end)}`], ["Saturday", { FULL: "Working", HALF: "0.5 weekend", OFF: "Off", ALT: "2nd & 4th off" }[shift.saturday]],
+          ["Shift", `${shift.name} · ${fmtHm(shift.start)} – ${fmtHm(shift.end)}${shift.satEnd ? ` (Sat till ${fmtHm(shift.satEnd)})` : ""}`], ["Saturday", { FULL: "Working", HALF: "0.5 weekend", OFF: "Off", ALT: "2nd & 4th off" }[shift.saturday]],
         ])}</Card>
         {seePersonal ? (
           <Card title="Personal information">{sec([

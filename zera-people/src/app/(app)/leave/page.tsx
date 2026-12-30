@@ -2,7 +2,8 @@ import { CalendarDays } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { balancesFor, ensureQuartersCredited } from "@/lib/leave";
-import { dateKey, fmtDate } from "@/lib/time";
+import { addDays, dateKey, fmtDate } from "@/lib/time";
+import { getSettings } from "@/lib/settings";
 import { applyLeave } from "@/app/actions/leave";
 import { LeaveFields } from "@/components/leave-fields";
 import { YearNav } from "@/components/year-nav";
@@ -18,6 +19,8 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
   await ensureQuartersCredited();
   const sp = await searchParams;
   const today = dateKey();
+  const cfg = await getSettings();
+  const win = { minDate: Number(cfg.requestPastDays) ? addDays(today, -Number(cfg.requestPastDays)) : undefined, maxDate: Number(cfg.requestFutureDays) ? addDays(today, Number(cfg.requestFutureDays)) : undefined };
   const thisYear = Number(today.slice(0, 4));
   const year = pickYear(sp.year);
   const [balances, requests, holidays, credits, rhDates] = await Promise.all([
@@ -38,7 +41,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
         actions={<div className="flex items-center gap-2">
           <YearNav year={year} />
           {canApply && <FormModal label="Apply Leave" title="Apply leave" action={applyLeave} initiallyOpen={sp.apply === "1"}>
-            <LeaveFields today={today} rhDates={rhDates} initialRh={sp.rh} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available - b.pending, restricted: b.type.restrictedOnly, note: "half" in b ? b.half : undefined }))} />
+            <LeaveFields {...win} today={today} rhDates={win.maxDate ? rhDates.filter((r) => r.date <= win.maxDate!) : rhDates} initialRh={sp.rh} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: "event" in b && b.event ? Infinity : b.available - b.pending, restricted: b.type.restrictedOnly, note: "event" in b && b.event ? `up to ${b.event.perOccasion} day(s) per occasion` : "half" in b ? b.half : undefined }))} />
           </FormModal>}
         </div>} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -48,11 +51,12 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
             <div className="p-5">
               <div className="flex items-center justify-between"><span className="text-sm font-semibold">{b.type.name}{"half" in b && b.half && <span className="ml-1.5 text-xs font-normal text-muted">{b.half}</span>}</span><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: b.type.color }}>{b.type.code}</span></div>
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <div><div className="text-xs text-muted">Available</div><div className="font-display text-2xl font-bold">{b.type.paid ? b.available : "∞"}</div></div>
+                <div><div className="text-xs text-muted">Available</div><div className="font-display text-2xl font-bold">{"event" in b && b.event ? (b.event.left ? b.event.perOccasion : 0) : b.type.paid ? b.available : "∞"}</div></div>
                 <div><div className="text-xs text-muted">Booked</div><div className="font-display text-2xl font-bold text-muted">{b.used}</div></div>
               </div>
               <div className="mt-3 flex gap-3 text-[11px] text-muted">
-                {b.type.paid && <span>Credited {b.credited}</span>}{b.pending > 0 && <span className="text-amber-700">Pending {b.pending}</span>}{b.lapsed > 0 && <span className="text-red-600">Lapsed {b.lapsed}</span>}
+                {"event" in b && b.event ? <span>Up to {b.event.perOccasion} day(s) per occasion{b.event.limit ? ` · ${b.event.limit === 1 ? "once" : `${b.event.limit} times`} ${b.event.scope === "YEAR" ? "a year" : "in service"}` : ""}{!b.event.left ? " · used" : ""}</span>
+                  : b.type.paid && <span>Credited {b.credited}</span>}{b.pending > 0 && <span className="text-amber-700">Pending {b.pending}</span>}{b.lapsed > 0 && <span className="text-red-600">Lapsed {b.lapsed}</span>}
               </div>
             </div>
           </div>

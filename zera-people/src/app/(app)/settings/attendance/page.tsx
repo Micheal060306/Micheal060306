@@ -29,18 +29,36 @@ export default async function AttendanceSettings() {
             <li>✓ Biometric device data through <b>Operations → Attendance → Import</b></li>
           </ul>
         </Card>
-        <Card title="Check-in policy" className="space-y-3">
+        <Card title="Working day" className="space-y-3">
+          <p className="text-xs text-muted">Shift timings (for example 10:00–19:00 on weekdays and 10:00–15:00 on Saturdays) are set in <b>Operations → Shifts</b>.</p>
+          <Row>
+            <Field label="Check-in closes at" hint="After this, check-in is closed and the day counts as leave unless regularized. Empty = no cutoff."><input type="time" name="checkInCutoff" className="input" defaultValue={s.checkInCutoff} /></Field>
+            <Field label="Check-out closes at" hint="A day not checked out by this time lapses and counts as leave."><input type="time" name="checkOutCutoff" className="input" defaultValue={s.checkOutCutoff} /></Field>
+          </Row>
+          <Toggle name="strictHours" label="Strict working hours" hint="The full shift (e.g. 9 hours) must be worked. A shortfall needs an approved hourly permission; otherwise the day counts as half-day leave (or full-day leave if less than half was worked)." on={s.strictHours === "1"} />
+          <Toggle name="absentOnMissedCheckout" label="Count the day as leave when someone doesn't check out" hint="Applied at the check-out cutoff. The employee can raise a regularization to fix it." on={s.absentOnMissedCheckout === "1"} />
           <Toggle name="blockCheckinOnLeave" label="Don't allow check-in on a day of approved full-day leave" hint="Half-day leave still allows check-in." on={s.blockCheckinOnLeave === "1"} />
-          <Toggle name="absentOnMissedCheckout" label="Mark the day absent when someone forgets to check out" hint="Applied after the day ends; the employee can raise a regularization to fix it." on={s.absentOnMissedCheckout === "1"} />
         </Card>
         <Card title="Requests" className="space-y-3">
-          <Toggle name="regularizationEnabled" label="Allow regularization requests" hint="Employees correct check-in and check-out times." on={s.regularizationEnabled === "1"} />
-          <Toggle name="permissionEnabled" label="Allow hourly permission requests" hint="Short time-off within a working day." on={s.permissionEnabled === "1"} />
           <Row>
-            <Field label="Regularization allowed for the last (days)"><input type="number" min="1" max="365" name="regularizationWindowDays" className="input" defaultValue={s.regularizationWindowDays} /></Field>
-            <Field label="Hourly permission per month (minutes, 0 = no limit)"><input type="number" min="0" name="permissionLimitMinutes" className="input" defaultValue={s.permissionLimitMinutes} /></Field>
+            <Field label="Requests allowed for the last (days)" hint="Leave, regularization, permission and comp-off."><input type="number" min="0" max="365" name="requestPastDays" className="input" defaultValue={s.requestPastDays} /></Field>
+            <Field label="…and the next (days)" hint="Leave and permission. 0 = no limit."><input type="number" min="0" max="365" name="requestFutureDays" className="input" defaultValue={s.requestFutureDays} /></Field>
+          </Row>
+          <Toggle name="regularizationEnabled" label="Allow regularization requests" hint="Employees correct check-in and check-out times." on={s.regularizationEnabled === "1"} />
+          <Field label="Regularizations per month (0 = no limit)"><input type="number" min="0" max="31" name="regularizationMonthlyLimit" className="input w-40" defaultValue={s.regularizationMonthlyLimit} /></Field>
+          <Toggle name="permissionEnabled" label="Allow hourly permission requests" hint="Short time-off within a working day; covers a shortfall in strict hours." on={s.permissionEnabled === "1"} />
+          <Row>
+            <Field label="Longest single permission (minutes)"><input type="number" min="0" max="600" name="permissionMaxMinutes" className="input" defaultValue={s.permissionMaxMinutes} /></Field>
+            <Field label="Permission per month (minutes, 0 = no limit)"><input type="number" min="0" name="permissionLimitMinutes" className="input" defaultValue={s.permissionLimitMinutes} /></Field>
           </Row>
           <Field label="Comp-off can be used within (days of the worked date)" hint="After this, an unused comp-off lapses."><input type="number" min="1" max="730" name="compOffExpiryDays" className="input w-40" defaultValue={s.compOffExpiryDays} /></Field>
+        </Card>
+        <Card title="Reminders" className="space-y-3">
+          <Row>
+            <Field label="Remind employees on day" hint="To regularize and apply pending leave for the month. 0 = off."><input type="number" min="0" max="28" name="monthlyReminderDay" className="input" defaultValue={s.monthlyReminderDay} /></Field>
+            <Field label="Managers approve by day" hint="Managers with pending requests are reminded. Shorter months use their last day. 0 = off."><input type="number" min="0" max="31" name="approvalDeadlineDay" className="input" defaultValue={s.approvalDeadlineDay} /></Field>
+          </Row>
+          <Toggle name="birthdayWishes" label="Birthday notifications" hint="Everyone gets a notification on each colleague's birthday (from the date of birth in their profile)." on={s.birthdayWishes === "1"} />
         </Card>
         <div className="flex justify-end"><Submit>Save attendance settings</Submit></div>
       </ActionForm>

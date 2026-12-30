@@ -51,7 +51,7 @@ export default async function UserOps({ searchParams }: { searchParams: Promise<
             <div className="grid gap-2 sm:grid-cols-2">
               <FormModal label="Apply leave on behalf" title={`Apply leave for ${u.name}`} action={applyLeave} className="btn-ghost justify-start" icon={<CalendarPlus size={16} />}>
                 <input type="hidden" name="userId" value={u.id} />
-                <LeaveFields today={today} rhDates={await upcomingRestricted(today, u.locationId)} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available - b.pending, restricted: b.type.restrictedOnly, note: "half" in b ? b.half : undefined }))} />
+                <LeaveFields today={today} rhDates={await upcomingRestricted(today, u.locationId)} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: "event" in b && b.event ? Infinity : b.available - b.pending, restricted: b.type.restrictedOnly, note: "event" in b && b.event ? `up to ${b.event.perOccasion} day(s) per occasion` : "half" in b ? b.half : undefined }))} />
                 <Check name="approveNow" label="Approve immediately" defaultChecked />
               </FormModal>
               <FormModal label="Adjust leave balance" title={`Adjust balance — ${u.name}`} action={adjustBalance} className="btn-ghost justify-start" icon={<Scale size={16} />} submitLabel="Adjust">

@@ -68,3 +68,8 @@ export function isDate(s: unknown): s is string {
   const d = new Date(s + "T00:00:00Z");
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
+/** 1 → "1st", 22 → "22nd", 25 → "25th" */
+export function ordinal(n: number) {
+  const t = n % 100;
+  return `${n}${t >= 11 && t <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}

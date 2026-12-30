@@ -2,8 +2,8 @@ import type { Shift } from "@prisma/client";
 import { db } from "./db";
 import { eachDay, hmToMin, weekday } from "./time";
 
-export const DEFAULT_SHIFT = { name: "General", start: "10:00", end: "18:30", graceMinutes: 15, halfDayMinutes: 270, saturday: "HALF", sundayOff: true };
-export type ShiftLike = Pick<Shift, "name" | "start" | "end" | "graceMinutes" | "halfDayMinutes" | "saturday" | "sundayOff">;
+export const DEFAULT_SHIFT = { name: "General", start: "10:00", end: "19:00", graceMinutes: 15, halfDayMinutes: 270, saturday: "FULL", satEnd: "15:00", sundayOff: true };
+export type ShiftLike = Pick<Shift, "name" | "start" | "end" | "graceMinutes" | "halfDayMinutes" | "saturday" | "sundayOff"> & { satEnd?: string };
 
 export async function shiftFor(user: { shiftId: string | null }): Promise<ShiftLike> {
   if (user.shiftId) {
@@ -14,6 +14,14 @@ export async function shiftFor(user: { shiftId: string | null }): Promise<ShiftL
 }
 
 export const shiftMinutes = (s: ShiftLike) => hmToMin(s.end) - hmToMin(s.start);
+/** The shift's end time on a given date (Saturdays can end earlier). */
+export const endOn = (date: string, s: ShiftLike) => (weekday(date) === 6 && s.satEnd ? s.satEnd : s.end);
+/** Minutes that must be worked on a date: the full shift (shorter on Saturdays, half on a half-day Saturday). */
+export function requiredMinutes(date: string, s: ShiftLike) {
+  const full = hmToMin(endOn(date, s)) - hmToMin(s.start);
+  const w = dayWeight(date, s);
+  return Math.round(full * (w === 0.5 ? 0.5 : 1));
+}
 
 /** 1 = full working day, 0.5 = half day ("0.5 Weekend"), 0 = weekly off */
 export function dayWeight(date: string, s: ShiftLike) {

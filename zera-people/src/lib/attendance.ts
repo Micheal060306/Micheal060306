@@ -1,6 +1,8 @@
 import { db } from "./db";
 import { dateKey, eachDay, hmToMin } from "./time";
-import { dayWeight, holidaysBetween, shiftFor, shiftMinutes, workingDaysBetween } from "./shift";
+import { dayWeight, endOn, holidaysBetween, shiftFor, workingDaysBetween } from "./shift";
+import { getSettings } from "./settings";
+import { minutesOfDay } from "./time";
 
 export type DayStatus = "PRESENT" | "LATE" | "HALF_DAY" | "ABSENT" | "LEAVE" | "HOLIDAY" | "WEEKOFF" | "UPCOMING";
 
@@ -11,6 +13,9 @@ export async function dayStatuses(user: U, from: string, to: string) {
   const shift = await shiftFor(user);
   const today = dateKey();
   const joined = dateKey(user.joinDate);
+  const cut = (await getSettings()).checkInCutoff;
+  // Today counts as absent once check-in has closed (11:00) without a check-in.
+  const todayClosed = /^\d\d:\d\d$/.test(cut) && minutesOfDay() >= hmToMin(cut);
   const [att, hol, leaves, working] = await Promise.all([
     db.attendance.findMany({ where: { userId: user.id, date: { gte: from, lte: to } }, orderBy: { date: "asc" } }),
     holidaysBetween(from, to, user.locationId),
@@ -32,7 +37,7 @@ export async function dayStatuses(user: U, from: string, to: string) {
     else if (holMap.has(d)) { status = "HOLIDAY"; label = holMap.get(d)!; }
     else if (weight === 0) status = "WEEKOFF";
     else if (leave) { status = "LEAVE"; label = leave.leaveType.name + (leave.session !== "FULL" ? " (½)" : ""); }
-    else if (d >= today || d < joined) status = "UPCOMING";
+    else if (d > today || d < joined || (d === today && !todayClosed)) status = "UPCOMING";
     else status = "ABSENT";
     if (weight === 0.5 && status !== "HOLIDAY") label = label || "0.5 Weekend";
     return { date: d, status, label, weight, att: a };
@@ -42,7 +47,7 @@ export async function dayStatuses(user: U, from: string, to: string) {
 /** Monthly expected vs worked hours with running balance from January. */
 export async function hoursBalance(user: U, year: number) {
   const shift = await shiftFor(user);
-  const full = shiftMinutes(shift);
+  const full = (d: string) => hmToMin(endOn(d, shift)) - hmToMin(shift.start); // Saturdays can be shorter
   const today = dateKey();
   const joined = dateKey(user.joinDate);
   const rows = [];
@@ -60,9 +65,9 @@ export async function hoursBalance(user: U, year: number) {
     let expected = 0, worked = 0, leave = 0;
     for (const d of days) {
       if (d.date < joined) continue;
-      if (!["HOLIDAY", "WEEKOFF"].includes(d.status)) expected += Math.round(d.weight * full);
+      if (!["HOLIDAY", "WEEKOFF"].includes(d.status)) expected += Math.round(d.weight * full(d.date));
       worked += d.att?.workMinutes ?? 0;
-      if (d.status === "LEAVE") leave += Math.round((d.label.includes("½") ? 0.5 : d.weight) * full);
+      if (d.status === "LEAVE") leave += Math.round((d.label.includes("½") ? 0.5 : d.weight) * full(d.date));
     }
     const permission = perms.reduce((a, p) => a + p.minutes, 0);
     const payable = worked + leave + permission;

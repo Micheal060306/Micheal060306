@@ -45,6 +45,7 @@ model Shift {
   halfDayMinutes Int    @default(270)
   // Saturday rule: FULL (working) | HALF (0.5 weekend) | OFF | ALT (2nd & 4th Saturdays off)
   saturday       String @default("HALF")
+  satEnd         String @default("") // Saturday end time when Saturdays are shorter (e.g. 15:00); "" = same as weekdays
   sundayOff      Boolean @default(true)
   users          User[]
 }

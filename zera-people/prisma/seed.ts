@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { encryptJson } from "../src/lib/crypto";
 import { startOnboarding } from "../src/lib/onboarding";
 import bcrypt from "bcryptjs";
-import { LETTERS } from "../src/lib/bootstrap";
+import { BASE_LEAVE_TYPES, LETTERS } from "../src/lib/bootstrap";
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -29,7 +29,7 @@ async function main() {
   await db.department.updateMany({ data: { parentId: null, headId: null } });
   await db.user.deleteMany(); await db.department.deleteMany(); await db.location.deleteMany(); await db.shift.deleteMany();
 
-  const general = await db.shift.create({ data: { name: "General", start: "10:00", end: "18:30", graceMinutes: 15, halfDayMinutes: 270, saturday: "HALF", sundayOff: true } });
+  const general = await db.shift.create({ data: { name: "General", start: "10:00", end: "19:00", graceMinutes: 15, halfDayMinutes: 270, saturday: "FULL", satEnd: "15:00", sundayOff: true } });
   await db.shift.create({ data: { name: "Early", start: "09:00", end: "17:30", graceMinutes: 10, halfDayMinutes: 270, saturday: "ALT", sundayOff: true } });
   const chennai = await db.location.create({ data: { name: "Chennai HQ", state: "Tamil Nadu", address: "Chennai, Tamil Nadu", lat: 13.0418, lng: 80.2341 } });
   const coimbatore = await db.location.create({ data: { name: "Coimbatore", state: "Tamil Nadu", address: "Coimbatore, Tamil Nadu" } });
@@ -61,14 +61,8 @@ async function main() {
   await db.department.update({ where: { id: D["HR & Admin"] }, data: { headId: hr.id } });
   await db.department.update({ where: { id: D["Management"] }, data: { headId: admin.id } });
 
-  await db.leaveType.createMany({ data: [
-    { name: "Casual Leave", code: "CL", color: "#8B3DFF", quarterlyCredit: 2, carryForward: false },
-    { name: "Sick Leave", code: "SL", color: "#0EA5E9", quarterlyCredit: 1.5, carryForward: false },
-    { name: "Earned Leave", code: "EL", color: "#D99A00", quarterlyCredit: 3, maxBalance: 30, carryForward: true },
-    { name: "Compensatory Off", code: "CO", color: "#10B981", isCompOff: true, carryForward: false },
-    { name: "Loss of Pay", code: "LOP", color: "#6B6880", paid: false, carryForward: false },
-    { name: "Restricted Holiday", code: "RH", color: "#14B8A6", halfYearlyCredit: 2, restrictedOnly: true, carryForward: false, policy: JSON.stringify({ prorate: false, allowHalfDay: false, pastDays: 30 }) },
-  ] });
+  await db.leaveType.createMany({ data: BASE_LEAVE_TYPES });
+  await db.setting.create({ data: { key: "migration:policy-2027", value: "seed" } }); // already on the 2027 policy
 
   const holidays: [string, string, string?][] = [
     ["01-01", "New Year's Day"], ["01-15", "Pongal"], ["01-16", "Thiruvalluvar Day"], ["01-26", "Republic Day"], ["03-31", "Ramzan", "RESTRICTED"],
@@ -96,14 +90,14 @@ async function main() {
   await db.task.create({ data: { title: "Prepare December performance report", assigneeId: team[0].id, createdById: manager.id, priority: "HIGH", dueDate: addDays(today, 2), description: "Instagram + Facebook insights for Aroma Foods." } });
   await db.task.create({ data: { title: "Fix broken backlinks list", assigneeId: team[1].id, createdById: manager.id, dueDate: addDays(today, -1) } });
 
-  await db.announcement.create({ data: { title: "Updated leave policy for " + (year + 1), body: "Leave is credited every quarter: CL 2, SL 1.5 and EL 3 days. Saturdays are a 0.5 weekend. Please read and acknowledge the policy in Organization → Policies.", ackRequired: true } });
+  await db.announcement.create({ data: { title: "Updated leave policy for " + (year + 1), body: "Working hours are 10 AM–7 PM on weekdays and 10 AM–3 PM on Saturdays. Check in before 11 AM and check out before 10 PM. 6 Annual Leaves are credited every quarter (24 a year), Restricted Holidays every half-year, Marriage Leave up to 5 days and Bereavement Leave 2 days. Please read and acknowledge the policy in Organization → Policies.", ackRequired: true } });
   await db.announcement.create({ data: { title: "Welcome to Zera People 🎉", body: "Check in with a selfie, plan your day, log time and apply for leave — all in one place." } });
 
   // a sample policy document
   const docs = path.join(process.env.STORAGE_DIR || path.join(process.cwd(), "storage"), "docs");
   await mkdir(docs, { recursive: true });
   await copyFile(path.join(__dirname, "seed-assets", "leave-policy.pdf"), path.join(docs, "seed-leave-policy.pdf")).catch(() => undefined);
-  await db.fileDoc.create({ data: { title: "Leave Policy " + (year + 1), description: "Quarterly credits, comp-off and Saturday rules", folder: "Policies", key: "docs/seed-leave-policy.pdf", fileName: "leave-policy.pdf", mime: "application/pdf", size: 2048, isPolicy: true, ackRequired: true, uploadedById: hr.id } });
+  await db.fileDoc.create({ data: { title: "Leave Policy " + (year + 1), description: "Annual Leave, restricted holidays, marriage and bereavement leave, comp-off", folder: "Policies", key: "docs/seed-leave-policy.pdf", fileName: "leave-policy.pdf", mime: "application/pdf", size: 2048, isPolicy: true, ackRequired: true, uploadedById: hr.id } });
   await db.fileDoc.create({ data: { title: "Brand guidelines", folder: "Brand", key: "docs/seed-leave-policy.pdf", fileName: "brand.pdf", mime: "application/pdf", size: 2048, uploadedById: admin.id } });
 
   // walls
@@ -127,15 +121,17 @@ async function main() {
       if ((back + idx) % 11 === 0) continue; // occasional absence
       const late = (back * 7 + idx * 5) % 35;
       const inAt = at(date, `10:${String(late).padStart(2, "0")}`);
-      const outAt = dow === 6 ? at(date, `14:${String(10 + idx * 3).padStart(2, "0")}`) : at(date, `18:${String(30 + ((idx * 3) % 25)).padStart(2, "0")}`);
+      // Mostly full days (9 h, Saturdays 5 h); now and then someone leaves early (a short day).
+      const early = (back + idx) % 9 === 4;
+      const outAt = dow === 6 ? at(date, `15:${String(late + idx).padStart(2, "0")}`) : early ? at(date, "18:15") : at(date, `19:${String(Math.min(59, late + 2 + idx)).padStart(2, "0")}`);
       const remote = u.id === team[3].id && back % 3 === 0;
       const work = Math.round((outAt.getTime() - inAt.getTime()) / 60000);
       await db.attendance.create({ data: {
         userId: u.id, date, checkInAt: inAt, checkInSelfie: `selfies/seed/selfie-${idx % 5}.jpg`, checkInLat: 13.0418 + (remote ? 0.03 : 0.0003), checkInLng: 80.2341 + (remote ? 0.02 : 0.0002), checkInAccuracy: 18,
         checkOutAt: outAt, checkOutSelfie: `selfies/seed/selfie-${idx % 5}.jpg`, checkOutLat: 13.0418, checkOutLng: 80.2341, checkOutAccuracy: 20,
-        source: idx % 2 ? "MOBILE" : "WEB", status: dow === 6 ? "PRESENT" : work < 270 ? "HALF_DAY" : late > 15 ? "LATE" : "PRESENT", workMinutes: work,
+        source: idx % 2 ? "MOBILE" : "WEB", status: work < (dow === 6 ? 300 : 540) ? (work >= (dow === 6 ? 150 : 270) ? "HALF_DAY" : "ABSENT") : late > 15 ? "LATE" : "PRESENT", workMinutes: work,
       } });
-      const slots = dow === 6 ? [["10:00", "12:00"], ["12:00", "14:00"]] : [["10:00", "11:00"], ["11:00", "13:00"], ["14:00", "16:00"], ["16:00", "18:30"]];
+      const slots = dow === 6 ? [["10:00", "12:30"], ["12:30", "15:00"]] : [["10:00", "11:00"], ["11:00", "13:00"], ["14:00", "16:00"], ["16:00", "19:00"]];
       const mine = jobs.filter((j) => j.assigneeIds.includes(u.id));
       await db.timeLog.createMany({ data: slots.map(([s, e], j) => {
         const job = mine[j % Math.max(1, mine.length)];
@@ -162,14 +158,14 @@ async function main() {
   await db.attendance.create({ data: { userId: team[0].id, date: lastSunday, checkInAt: at(lastSunday, "11:00"), checkOutAt: at(lastSunday, "16:00"), workMinutes: 300, source: "MOBILE", checkInSelfie: "selfies/seed/selfie-0.jpg" } });
 
   // requests waiting for approval
-  const CL = await db.leaveType.findUniqueOrThrow({ where: { code: "CL" } });
-  const SL = await db.leaveType.findUniqueOrThrow({ where: { code: "SL" } });
+  const CL = await db.leaveType.findUniqueOrThrow({ where: { code: "AL" } });
+  const SL = CL;
   const nextWorkday = (k: string) => { let d = addDays(k, 1); while (new Date(d + "T00:00:00Z").getUTCDay() % 6 === 0 || holidaySet.has(d) || holidaySet.has(`${year}-${d.slice(5)}`)) d = addDays(d, 1); return d; };
   const lv = nextWorkday(addDays(today, 6));
   await db.leaveRequest.create({ data: { userId: team[1].id, leaveTypeId: CL.id, fromDate: lv, toDate: lv, days: 1, reason: "Family function in Madurai" } });
   await db.leaveRequest.create({ data: { userId: team[2].id, leaveTypeId: SL.id, fromDate: addDays(today, -8), toDate: addDays(today, -8), days: 1, reason: "Fever", status: "APPROVED", approverId: manager.id, decidedAt: new Date() } });
-  await db.regularization.create({ data: { userId: team[0].id, date: addDays(today, -2), inTime: "10:05", outTime: "18:45", reason: "Forgot to check out — was on a client call" } });
-  await db.hourlyPermission.create({ data: { userId: team[2].id, date: nextWorkday(today), fromTime: "16:30", toTime: "18:30", minutes: 120, reason: "Bank visit" } });
+  await db.regularization.create({ data: { userId: team[0].id, date: addDays(today, -2), inTime: "10:05", outTime: "19:10", reason: "Forgot to check out — was on a client call" } });
+  await db.hourlyPermission.create({ data: { userId: team[2].id, date: nextWorkday(today), fromTime: "18:00", toTime: "19:00", minutes: 60, reason: "Bank visit" } });
   await db.compOff.create({ data: { userId: team[0].id, workedDate: lastSunday, duration: 0.5, fromTime: "11:00", toTime: "16:00", expiryDate: addDays(lastSunday, 90), reason: "Weekend campaign launch" } });
   await db.letterRequest.create({ data: { userId: team[3].id, type: "ADDRESS_PROOF", data: JSON.stringify({ reason: "Bank account / loan", purpose: "The Manager, HDFC Bank, Anna Nagar", address: "12, 3rd Street, Anna Nagar, Chennai 600040", addressChanged: "No" }) } });
 

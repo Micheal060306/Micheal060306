@@ -53,8 +53,8 @@ export function PolicyWizard({ t, p, depts, people }: { t: WizardType; p: LeaveP
           <Field label="Status"><select name="active" className="input" defaultValue={t.active ? "on" : "off"}><option value="on">Active</option><option value="off">Inactive</option></select></Field></Row>
         <Field label="Description"><textarea name="description" rows={2} className="input" defaultValue={t.description} /></Field>
         <Field label="Kind of leave" hint="Restricted holiday: can only be taken on a date marked “Restricted” in Holidays, one full day at a time.">
-          <select name="kind" className="input" defaultValue={t.restrictedOnly ? "RESTRICTED" : t.isCompOff ? "COMP_OFF" : "STANDARD"}>
-            <option value="STANDARD">Standard leave</option><option value="COMP_OFF">Comp-off (balance comes from approved comp-off requests)</option><option value="RESTRICTED">Restricted holiday (optional holidays)</option>
+          <select name="kind" className="input" defaultValue={t.restrictedOnly ? "RESTRICTED" : t.isCompOff ? "COMP_OFF" : p.eventBased ? "EVENT" : "STANDARD"}>
+            <option value="STANDARD">Standard leave</option><option value="EVENT">Per occasion (e.g. marriage, bereavement): days per occasion, no balance</option><option value="COMP_OFF">Comp-off (balance comes from approved comp-off requests)</option><option value="RESTRICTED">Restricted holiday (optional holidays)</option>
           </select>
         </Field>
       </div>
@@ -63,12 +63,16 @@ export function PolicyWizard({ t, p, depts, people }: { t: WizardType; p: LeaveP
         <Row><Field label="Entitlement per year (days)" hint="Split equally across the credit periods."><input type="number" step="0.5" min="0" name="perYear" className="input" defaultValue={t.halfYearlyCredit > 0 ? t.halfYearlyCredit * 2 : t.quarterlyCredit * 4} /></Field>
           <Field label="Credited"><select name="frequency" className="input" defaultValue={t.halfYearlyCredit > 0 ? "HALF_YEARLY" : "QUARTERLY"}>
             <option value="QUARTERLY">Every quarter (1 Jan, 1 Apr, 1 Jul, 1 Oct)</option><option value="HALF_YEARLY">Every half-year (1 Jan, 1 Jul)</option></select></Field></Row>
-        <Row><Field label="Effective after (months from joining)"><input type="number" min="0" name="effectiveAfterMonths" className="input" defaultValue={p.effectiveAfterMonths} /></Field><div /></Row>
+        <Row><Field label="Effective after (months from joining)"><input type="number" min="0" name="effectiveAfterMonths" className="input" defaultValue={p.effectiveAfterMonths} /></Field>
+          <Field label="Credits start from (optional)" hint="For a policy that starts on a set date. No credits before it."><input type="date" name="creditFrom" className="input" defaultValue={p.creditFrom} /></Field></Row>
         <Row><Field label="Maximum balance (0 = no cap)"><input type="number" step="0.5" min="0" name="maxBalance" className="input" defaultValue={t.maxBalance} /></Field>
           <Field label="Carry forward at most (days, 0 = no extra cap)"><input type="number" min="0" name="resetCarryMax" className="input" defaultValue={p.resetCarryMax} /></Field></Row>
         <div className="flex flex-wrap gap-5">
           <Check name="carryForward" label="Carry forward unused balance to next year" defaultChecked={t.carryForward} />
-          <Check name="prorate" label="Pro-rate the joining quarter" defaultChecked={p.prorate} />
+          <Check name="prorate" label="Pro rata for the joining quarter (by days left in the quarter)" defaultChecked={p.prorate} />
+          <span className="w-full" />
+          <Row><Field label="Per-occasion leave: how many times (0 = no limit)"><input type="number" min="0" name="eventLimit" className="input" defaultValue={p.eventLimit} /></Field>
+            <Field label="Counted"><select name="eventScope" className="input" defaultValue={p.eventScope}><option value="SERVICE">During the whole employment</option><option value="YEAR">Per calendar year</option></select></Field></Row>
           <Check name="halfCarry" label="Restricted holidays: unused Jan–Jun days carry into Jul–Dec (otherwise they lapse on 30 June)" defaultChecked={p.halfCarry} />
         </div>
       </div>
@@ -88,7 +92,7 @@ export function PolicyWizard({ t, p, depts, people }: { t: WizardType; p: LeaveP
         <Row><Field label="Past dates allowed up to (days, −1 = any)"><input type="number" min="-1" name="pastDays" className="input" defaultValue={p.pastDays} /></Field>
           <Field label="Future dates allowed up to (days, −1 = any)"><input type="number" min="-1" name="futureDays" className="input" defaultValue={p.futureDays} /></Field></Row>
         <Row><Field label="Minimum per request (days)"><input type="number" step="0.5" min="0" name="minPerRequest" className="input" defaultValue={p.minPerRequest} /></Field>
-          <Field label="Maximum per request (days, 0 = no limit)"><input type="number" step="0.5" min="0" name="maxPerRequest" className="input" defaultValue={p.maxPerRequest} /></Field></Row>
+          <Field label="Maximum per request (days, 0 = no limit)" hint="For per-occasion leave this is the days allowed each time."><input type="number" step="0.5" min="0" name="maxPerRequest" className="input" defaultValue={p.maxPerRequest} /></Field></Row>
         <div className="flex flex-col gap-3">
           <Check name="allowHalfDay" label="Allow half-day requests" defaultChecked={p.allowHalfDay} />
           <Check name="sandwich" label="Sandwich rule: count weekly offs and holidays inside the leave" defaultChecked={p.sandwich} />

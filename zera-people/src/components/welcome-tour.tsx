@@ -8,7 +8,7 @@ import { cx } from "./ui";
 type Slide = { icon: ReactNode; title: string; body: string; extra?: ReactNode };
 
 /** Shown once, on a person's first sign-in. */
-export function WelcomeTour({ firstName, orgName, admin, shift }: { firstName: string; orgName: string; admin: boolean; shift: string }) {
+export function WelcomeTour({ firstName, orgName, admin, shift, rules, requests }: { firstName: string; orgName: string; admin: boolean; shift: string; rules: string; requests: string }) {
   const [open, setOpen] = useState(true);
   const [i, setI] = useState(0);
   const [, start] = useTransition();
@@ -18,11 +18,11 @@ export function WelcomeTour({ firstName, orgName, admin, shift }: { firstName: s
     ...(admin ? [{ icon: <ArrowLeftRight size={30} />, title: "Your admin panel",
       body: "You have two panels. The employee panel is your own workday. The admin panel runs the organization: employees, approvals, policies and settings. Switch from the left menu. A setup checklist there walks you through the first steps." }] : []),
     { icon: <Camera size={30} />, title: "Check in with a selfie",
-      body: `Tap Check-in on Home and take a quick selfie. Your location is saved for reference only. Your shift is ${shift}. Remember to check out: a day with no check-out is marked absent.` },
+      body: `Tap Check-in on Home and take a quick selfie. Your location is saved for reference only. Your shift is ${shift}. ${rules}` },
     { icon: <ClipboardList size={30} />, title: "Plan your day",
       body: "When you check in, list the work you plan to do today with a project, priority and planned time. At check-out, mark each item done, in progress, not done or dropped. The time you confirm becomes your timesheet." },
     { icon: <CalendarDays size={30} />, title: "Leave and requests",
-      body: "Apply for leave, regularize a missed punch, ask for hourly permission or request an HR letter. Leave is credited every quarter, and you're notified when a request is decided." },
+      body: `Apply for leave, regularize a missed punch, ask for hourly permission or request an HR letter. ${requests}` },
     { icon: <Smartphone size={30} />, title: "Put it on your phone",
       body: "Install Zera People like an app. It opens full-screen from your home screen, with shortcuts for check-in, leave and approvals.",
       extra: <InstallButton className="btn-ghost" /> },

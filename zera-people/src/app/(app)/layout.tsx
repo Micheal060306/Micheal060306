@@ -2,10 +2,11 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pendingCount } from "@/lib/approvals";
-import { markMissedCheckouts } from "@/lib/missed-checkout";
+import { runDailyJobs } from "@/lib/missed-checkout";
 import { getSettings } from "@/lib/settings";
 import { WelcomeTour } from "@/components/welcome-tour";
 import { isAdmin } from "@/lib/roles";
+import { fmtHm, ordinal } from "@/lib/time";
 
 function ago(d: Date) {
   const s = (Date.now() - d.getTime()) / 1000;
@@ -17,7 +18,8 @@ function ago(d: Date) {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  await markMissedCheckouts();
+  await runDailyJobs();
+  const s = await getSettings();
   const [notes, unread, pending, onboarding] = await Promise.all([
     db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 12 }),
     db.notification.count({ where: { userId: user.id, read: false } }),
@@ -34,8 +36,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     >
       {children}
       {!user.welcomedAt && (
-        <WelcomeTour firstName={user.preferredName || user.firstName || user.name.split(" ")[0]} orgName={(await getSettings()).orgName} admin={isAdmin(user)}
-          shift={user.shift ? `${user.shift.name}, ${user.shift.start}–${user.shift.end}` : "General, 10:00–18:30"} />
+        <WelcomeTour firstName={user.preferredName || user.firstName || user.name.split(" ")[0]} orgName={s.orgName} admin={isAdmin(user)}
+          rules={[
+            s.checkInCutoff && `Check in before ${fmtHm(s.checkInCutoff)}`, s.checkOutCutoff && `check out before ${fmtHm(s.checkOutCutoff)}`,
+          ].filter(Boolean).join(" and ") + (s.checkInCutoff || s.checkOutCutoff ? ", or the day counts as leave. " : "Remember to check out. ") + (s.strictHours === "1" ? "Work the full shift; for a short day, ask for an hourly permission." : "")}
+          requests={`${Number(s.requestPastDays) ? `Requests can go back ${s.requestPastDays} days${Number(s.requestFutureDays) ? ` and ahead ${s.requestFutureDays} days` : ""}. ` : ""}${Number(s.regularizationMonthlyLimit) ? `Up to ${s.regularizationMonthlyLimit} regularizations a month. ` : ""}${Number(s.monthlyReminderDay) ? `You get a reminder on the ${ordinal(Number(s.monthlyReminderDay))} to close the month.` : "You're notified when a request is decided."}`}
+          shift={user.shift ? `${user.shift.name}, ${user.shift.start}–${user.shift.end}${user.shift.satEnd ? ` (Saturday till ${user.shift.satEnd})` : ""}` : "your company's standard shift"} />
       )}
     </Shell>
   );

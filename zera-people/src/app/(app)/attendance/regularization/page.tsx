@@ -1,7 +1,8 @@
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { shiftFor } from "@/lib/shift";
-import { dateKey, fmtDate, fmtTime } from "@/lib/time";
+import { endOn, shiftFor } from "@/lib/shift";
+import { getSettings } from "@/lib/settings";
+import { addDays, dateKey, fmtDate, fmtTime, isDate } from "@/lib/time";
 import { requestRegularization } from "@/app/actions/attendance";
 import { Field, Row } from "@/components/fields";
 import { FormModal, WithdrawButton } from "@/components/request-bits";
@@ -14,14 +15,18 @@ export default async function Regularization({ searchParams }: { searchParams: P
   const today = dateKey();
   const rows = await db.regularization.findMany({ where: { userId: me.id }, orderBy: { createdAt: "desc" } });
   const atts = await db.attendance.findMany({ where: { userId: me.id, date: { in: rows.map((r) => r.date) } } });
+  const s = await getSettings();
+  const cap = Number(s.regularizationMonthlyLimit) || 0;
+  const usedThisMonth = rows.filter((r) => r.date.startsWith(today.slice(0, 7)) && ["PENDING", "APPROVED"].includes(r.status)).length;
+  const pick = isDate(sp.date) ? sp.date : today;
   return (
     <div>
-      <PageHeader title="Regularization" subtitle="Forgot to check in or out? Request a correction; it updates your attendance once approved."
+      <PageHeader title="Regularization" subtitle={`Forgot to check in or out? Request a correction; it updates your attendance once approved.${cap ? ` ${usedThisMonth} of ${cap} used this month.` : ""}${Number(s.requestPastDays) ? ` Allowed for the last ${s.requestPastDays} days.` : ""}`}
         actions={<FormModal label="Request regularization" title="Attendance regularization" action={requestRegularization} initiallyOpen={sp.new === "1"}>
-          <Field label="Date"><input type="date" name="date" className="input" max={today} required defaultValue={sp.date ?? today} /></Field>
+          <Field label="Date"><input type="date" name="date" className="input" max={today} min={Number(s.requestPastDays) ? addDays(today, -Number(s.requestPastDays)) : undefined} required defaultValue={pick} /></Field>
           <Row>
             <Field label="Check-in"><input type="time" name="inTime" className="input" required defaultValue={shift.start} /></Field>
-            <Field label="Check-out"><input type="time" name="outTime" className="input" required defaultValue={shift.end} /></Field>
+            <Field label="Check-out"><input type="time" name="outTime" className="input" required defaultValue={endOn(pick, shift)} /></Field>
           </Row>
           <Field label="Reason"><textarea name="reason" className="input" required placeholder="e.g. Forgot to check out, client visit" /></Field>
         </FormModal>} />

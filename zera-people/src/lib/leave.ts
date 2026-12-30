@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { dateKey, eachDay, quarterOf } from "./time";
 import { dayWeight, holidaysBetween, shiftFor, workingDaysBetween } from "./shift";
-import { applicable, entitledSince, parsePolicy } from "./policy";
+import { applicable, entitledSince, parsePolicy, proRata } from "./policy";
 
 /** Leave days between two dates for a user: weekly-offs and holidays excluded, half Saturdays count 0.5. */
 export async function countLeaveDays(user: { shiftId: string | null; locationId: string | null }, from: string, to: string, session: string, sandwich = false) {
@@ -81,7 +81,7 @@ export async function creditQuarter(year: number, quarter: number) {
       let amount = halfYearly ? t.halfYearlyCredit : t.quarterlyCredit;
       // Pro-rate the joining quarter by whole months left (rounded down to half days)
       const since = entitledSince(p, u.joinDate), qStart = new Date(Date.UTC(year, (quarter - 1) * 3, 1));
-      if (!halfYearly && p.prorate && since > qStart) amount = Math.floor(((3 - (since.getUTCMonth() - (quarter - 1) * 3)) / 3) * amount * 2) / 2;
+      if (!halfYearly && p.prorate && since > qStart) amount = proRata(amount, since, year, quarter);
       if (!halfYearly && t.maxBalance > 0) amount = Math.max(0, Math.min(amount, t.maxBalance - (bal.credited - bal.used)));
       try {
         await db.$transaction([
@@ -151,6 +151,13 @@ export async function balancesFor(userId: string, year: number) {
     if (t.restrictedOnly) {
       const r = await restrictedStatus(user, t, dateKey() < `${year}-01-01` ? `${year}-01-01` : dateKey().startsWith(String(year)) ? dateKey() : `${year}-12-31`);
       out.push({ type: t, credited: r.credited, used: r.used, pending: r.pending, available: r.available, lapsed: r.lapsed, half: r.label });
+    } else if (parsePolicy(t.policy).eventBased) {
+      // Per-occasion leave (marriage, bereavement): no balance; shows days per occasion and whether an occasion is left.
+      const p = parsePolicy(t.policy);
+      const used = (await db.leaveRequest.aggregate({ where: { userId, leaveTypeId: t.id, status: "APPROVED", fromDate: { startsWith: String(year) } }, _sum: { days: true } }))._sum.days ?? 0;
+      const times = p.eventLimit > 0 ? await db.leaveRequest.count({ where: { userId, leaveTypeId: t.id, status: { in: ["PENDING", "APPROVED"] }, ...(p.eventScope === "YEAR" ? { fromDate: { startsWith: String(year) } } : {}) } }) : 0;
+      const left = p.eventLimit === 0 || times < p.eventLimit;
+      out.push({ type: t, credited: p.maxPerRequest, used, pending, available: left ? p.maxPerRequest : 0, lapsed: 0, event: { perOccasion: p.maxPerRequest, limit: p.eventLimit, scope: p.eventScope, left } });
     } else if (t.isCompOff) {
       const asOf = dateKey() < `${year}-01-01` ? `${year}-01-01` : dateKey().startsWith(String(year)) ? dateKey() : `${year}-12-31`;
       const c = await compOffStatus(userId, t.id, asOf);
@@ -231,7 +238,7 @@ export async function availableFor(user: UserLike, t: LT, fromDate: string) {
         if (half && q !== 1 && q !== 3) continue;
         const periodEnd = new Date(Date.UTC(year, half ? (q === 1 ? 6 : 12) : q * 3, 0, 23, 59, 59));
         if (done.has(q) || entitledSince(p, user.joinDate) > periodEnd) continue;
-        credited += half ? t.halfYearlyCredit : t.quarterlyCredit;
+        credited += half ? t.halfYearlyCredit : p.prorate ? proRata(t.quarterlyCredit, entitledSince(p, user.joinDate), year, q) : t.quarterlyCredit;
         if (t.maxBalance > 0) credited = Math.min(credited, t.maxBalance + used);
       }
     }

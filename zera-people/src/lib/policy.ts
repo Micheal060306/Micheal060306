@@ -18,12 +18,16 @@ export type LeavePolicy = {
   sandwich: boolean; // count weekly-offs/holidays inside the range
   adminOnly: boolean; // only HR can apply on the employee's behalf
   halfCarry: boolean; // half-yearly credit: unused Jan–Jun allowance carries into Jul–Dec (otherwise it lapses on 30 June)
+  creditFrom: string; // YYYY-MM-DD: no credits before this date (a policy that starts later); "" = from joining
+  eventBased: boolean; // granted per occasion (marriage, bereavement): no balance; maxPerRequest days each time
+  eventLimit: number; // how many occasions (0 = no limit)
+  eventScope: "SERVICE" | "YEAR"; // the limit counts over the whole employment or per calendar year
 };
 export const DEFAULT_POLICY: LeavePolicy = {
   effectiveAfterMonths: 0, accrual: "QUARTERLY", prorate: true, resetCarryMax: 0,
   departments: [], employmentTypes: [], genders: [], exceptUserIds: [],
   exceed: "BLOCK", allowHalfDay: true, pastDays: 30, futureDays: 365, noticeDays: 0, minPerRequest: 0, maxPerRequest: 0,
-  sandwich: false, adminOnly: false, halfCarry: false,
+  sandwich: false, adminOnly: false, halfCarry: false, eventBased: false, eventLimit: 0, eventScope: "SERVICE", creditFrom: "",
 };
 export function parsePolicy(json: string | null | undefined): LeavePolicy {
   try { return { ...DEFAULT_POLICY, ...(JSON.parse(json || "{}") as Partial<LeavePolicy>) }; } catch { return { ...DEFAULT_POLICY }; }
@@ -39,7 +43,17 @@ export function applicable(p: LeavePolicy, u: U) {
   return true;
 }
 export function entitledSince(p: LeavePolicy, joinDate: Date) {
-  const d = new Date(joinDate); d.setMonth(d.getMonth() + p.effectiveAfterMonths); return d;
+  const d = new Date(joinDate); d.setMonth(d.getMonth() + p.effectiveAfterMonths);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p.creditFrom)) { const f = new Date(`${p.creditFrom}T00:00:00Z`); if (f > d) return f; }
+  return d;
+}
+/** Pro rata share of a quarter's credit for someone entitled part-way through it: by days left in the quarter, rounded down to half days. */
+export function proRata(amount: number, since: Date, year: number, quarter: number) {
+  const start = Date.UTC(year, (quarter - 1) * 3, 1), end = Date.UTC(year, quarter * 3, 1);
+  const from = Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), since.getUTCDate());
+  if (from <= start) return amount;
+  if (from >= end) return 0;
+  return Math.floor(((end - from) / (end - start)) * amount * 2) / 2;
 }
 
 /** Restriction checks for a request. Returns an error message or null. */

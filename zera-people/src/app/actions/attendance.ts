@@ -7,8 +7,9 @@ import { distanceM } from "@/lib/geo";
 import { getSettings } from "@/lib/settings";
 import { shiftFor } from "@/lib/shift";
 import { saveDataUrl } from "@/lib/storage";
-import { dateKey, fmtDate, hmToMin, minToHm, minutesOfDay } from "@/lib/time";
-import { audit, notifyApprover } from "@/lib/notify";
+import { dateKey, fmtDate, fmtDuration, fmtHm, hmToMin, minToHm, minutesOfDay } from "@/lib/time";
+import { audit, notify, notifyApprover } from "@/lib/notify";
+import { checkInClosedReason, dayStatus, isOffDay } from "@/lib/day-rule";
 import type { Result } from "./types";
 import { cleanItem, OUTCOMES, type Outcome, type PlanItem } from "@/lib/work-plan";
 import { isDate } from "@/lib/time";
@@ -54,6 +55,8 @@ export async function checkIn(input: { selfie: string; plan: Partial<PlanItem>[]
   const user = await requireUser();
   const today = dateKey();
   if (!input.selfie) return { error: "A selfie is required to check in." };
+  const closed = await checkInClosedReason(user, today);
+  if (closed) return { error: closed };
   const plan = await cleanPlan(input.plan);
   if (typeof plan === "string") return { error: plan };
   if (plan.length === 0) return { error: "Add at least one work item to today's plan." };
@@ -68,7 +71,7 @@ export async function checkIn(input: { selfie: string; plan: Partial<PlanItem>[]
   const now = new Date();
   // On approved first-half leave the day starts at mid-shift, so arriving then isn't late.
   const firstHalfOff = await db.leaveRequest.findFirst({ where: { userId: user.id, status: "APPROVED", session: "FIRST_HALF", fromDate: today } });
-  const late = !firstHalfOff && minutesOfDay(now) > hmToMin(shift.start) + shift.graceMinutes;
+  const late = !firstHalfOff && minutesOfDay(now) > hmToMin(shift.start) + shift.graceMinutes && !(await isOffDay(user, today));
   const ua = (await headers()).get("user-agent") || "";
   const att = await db.attendance.create({
     data: {
@@ -110,16 +113,26 @@ export async function checkOut(input: { selfie: string; note: string; outcomes: 
   if (typeof extra === "string") return { error: extra };
   const shift = await shiftFor(user);
   const now = new Date();
+  const cut = (await getSettings()).checkOutCutoff;
+  if (HM.test(cut) && minutesOfDay(now) >= hmToMin(cut))
+    return { error: `Check-out closed at ${fmtHm(cut)}. Today is counted as leave; raise a regularization if you worked.` };
   const worked = Math.round((now.getTime() - att.checkInAt.getTime()) / 60000);
+  const rule = await dayStatus(user.id, today, att.checkInAt, now, shift);
   const done = await db.attendance.updateMany({
     where: { id: att.id, checkOutAt: null },
     data: {
       checkOutAt: now, checkOutSelfie: await saveDataUrl(input.selfie, `selfies/${today}`, user.id),
       ...(({ lat, lng, accuracy, distance, note }) => ({ checkOutLat: lat, checkOutLng: lng, checkOutAccuracy: accuracy, checkOutDistanceM: distance, checkOutLocNote: note }))(locFields(input, user.location)),
-      checkOutNote: (input.note || "").slice(0, 500), workMinutes: worked, status: worked < shift.halfDayMinutes ? "HALF_DAY" : att.status,
+      checkOutNote: (input.note || "").slice(0, 500), workMinutes: worked, status: rule.status,
     },
   });
   if (!done.count) return { error: "You have already checked out today." };
+  if (rule.short > 0) {
+    const fix = rule.short <= Number((await getSettings()).permissionMaxMinutes || 60)
+      ? `Apply an hourly permission for ${fmtDuration(rule.short)} today, or it counts as ${rule.status === "ABSENT" ? "a full day" : "half a day"} of leave.`
+      : `This counts as ${rule.status === "ABSENT" ? "a full day" : "half a day"} of leave unless you apply leave or a regularization.`;
+    await notify(user.id, `Short day: ${fmtDuration(rule.worked)} of ${fmtDuration(rule.required)}`, fix, rule.short <= 60 ? `/attendance/permission?new=1&date=${today}` : "/leave?apply=1");
+  }
   for (const r of reviewed) await db.timeLog.updateMany({ where: { id: r.id, userId: user.id, timesheetId: null }, data: { status: r.status, remark: r.remark, minutes: r.minutes } });
   // Work done that wasn't on the plan: logged as done, with its actual time.
   if (extra.length) await db.timeLog.createMany({ data: extra.map((i) => ({ ...planRow(user.id, today, i), planned: false, plannedMinutes: 0, minutes: i.minutes, status: "DONE" })) });
@@ -163,6 +176,15 @@ export async function deletePlanItem(id: string) {
   return { ok: true };
 }
 
+/** Requests are allowed only within the last and next N days (Settings → Attendance). Returns an error or "". */
+function windowError(date: string, s: { requestPastDays: string; requestFutureDays: string }, future = true) {
+  const past = Number(s.requestPastDays), ahead = Number(s.requestFutureDays);
+  const diff = Math.round((Date.parse(date) - Date.parse(dateKey())) / 86400000);
+  if (past > 0 && diff < -past) return `Requests can go back at most ${past} days.`;
+  if (future && ahead > 0 && diff > ahead) return `Requests can be made at most ${ahead} days ahead.`;
+  return "";
+}
+
 // ───── Regularization ─────
 export async function requestRegularization(_: Result, fd: FormData): Promise<Result> {
   const user = await requireUser();
@@ -171,11 +193,17 @@ export async function requestRegularization(_: Result, fd: FormData): Promise<Re
   if (!D.test(date) || date > dateKey()) return { error: "Pick a past or current date." };
   const cfg = await getSettings();
   if (cfg.regularizationEnabled !== "1") return { error: "Regularization is turned off by HR." };
-  const win = Number(cfg.regularizationWindowDays) || 0;
+  const win = Number(cfg.requestPastDays) || 0;
   if (win > 0 && (Date.parse(dateKey()) - Date.parse(date)) / 86400000 > win) return { error: `Regularization is allowed only for the last ${win} days.` };
   if (!HM.test(inTime) || !HM.test(outTime) || outTime <= inTime) return { error: "Enter a valid check-in and check-out time." };
   if (!reason) return { error: "Please give a reason." };
   if (await db.regularization.findFirst({ where: { userId: user.id, date, status: "PENDING" } })) return { error: "A request for this date is already pending." };
+  if (date < dateKey(user.joinDate)) return { error: "That date is before your joining date." };
+  const cap = Number(cfg.regularizationMonthlyLimit) || 0;
+  if (cap > 0) {
+    const used = await db.regularization.count({ where: { userId: user.id, date: { startsWith: date.slice(0, 7) }, status: { in: ["PENDING", "APPROVED"] } } });
+    if (used >= cap) return { error: `You can raise at most ${cap} regularizations a month, and ${fmtDate(date, { month: "long", year: "numeric" })} already has ${used}.` };
+  }
   const r = await db.regularization.create({ data: { userId: user.id, date, inTime, outTime, reason: reason.slice(0, 500) } });
   await notifyApprover(user, `${user.name} requested attendance regularization`, `${date}: ${inTime}–${outTime}`);
   await audit(user, "create", "Regularization", r.id);
@@ -194,6 +222,12 @@ export async function requestPermission(_: Result, fd: FormData): Promise<Result
   const minutes = hmToMin(toTime) - hmToMin(fromTime);
   const s = await getSettings();
   if (s.permissionEnabled !== "1") return { error: "Hourly permission is turned off by HR." };
+  const win = windowError(date, s);
+  if (win) return { error: win };
+  const most = Number(s.permissionMaxMinutes) || 0;
+  if (most > 0 && minutes > most) return { error: `A permission can be at most ${fmtDuration(most)}. For longer, apply half-day leave.` };
+  if (await db.hourlyPermission.findFirst({ where: { userId: user.id, date, status: { in: ["PENDING", "APPROVED"] }, fromTime: { lt: toTime }, toTime: { gt: fromTime } } }))
+    return { error: "You already have a permission overlapping that time." };
   const limit = Number(s.permissionLimitMinutes);
   const month = date.slice(0, 7);
   const usedMin = (await db.hourlyPermission.aggregate({ where: { userId: user.id, date: { startsWith: month }, status: { in: ["PENDING", "APPROVED"] } }, _sum: { minutes: true } }))._sum.minutes ?? 0;

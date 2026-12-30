@@ -1,4 +1,5 @@
 "use server";
+import { dayStatus, recheckDay } from "@/lib/day-rule";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
@@ -249,19 +250,24 @@ export async function saveLeavePolicy(_: Result, fd: FormData): Promise<Result> 
     pastDays: int("pastDays", -1, 3650, DEFAULT_POLICY.pastDays), futureDays: int("futureDays", -1, 3650, DEFAULT_POLICY.futureDays),
     noticeDays: int("noticeDays", 0, 365, 0), minPerRequest: Math.max(0, Number(fd.get("minPerRequest")) || 0), maxPerRequest: Math.max(0, Number(fd.get("maxPerRequest")) || 0),
     sandwich: fd.get("sandwich") === "on", adminOnly: fd.get("adminOnly") === "on", halfCarry: fd.get("halfCarry") === "on",
+    eventBased: str(fd, "kind") === "EVENT", eventLimit: int("eventLimit", 0, 100, 0), eventScope: str(fd, "eventScope") === "YEAR" ? "YEAR" : "SERVICE",
+    creditFrom: /^\d{4}-\d{2}-\d{2}$/.test(str(fd, "creditFrom")) ? str(fd, "creditFrom") : "",
   };
   const name = str(fd, "name"), code = str(fd, "code").toUpperCase();
   if (!name || !code) return { error: "Name and code are required (step 1)." };
   const perYear = Math.max(0, Number(fd.get("perYear")) || 0);
-  const kind = ["COMP_OFF", "RESTRICTED"].includes(str(fd, "kind")) ? str(fd, "kind") : "STANDARD";
+  const kind = ["COMP_OFF", "RESTRICTED", "EVENT"].includes(str(fd, "kind")) ? str(fd, "kind") : "STANDARD";
+  if (kind === "EVENT") {
+    if (!(policy.maxPerRequest > 0)) return { error: "Per-occasion leave needs “Maximum per request” (days per occasion) in step 4." };
+  }
   const half = str(fd, "frequency") === "HALF_YEARLY" || kind === "RESTRICTED";
   const data = {
     name, code, color: str(fd, "color") || "#8B3DFF", unit: "DAY", description: str(fd, "description").slice(0, 500),
     validFrom: D.test(str(fd, "validFrom")) ? str(fd, "validFrom") : "", validTo: D.test(str(fd, "validTo")) ? str(fd, "validTo") : "",
     paid: str(fd, "paid") !== "UNPAID",
-    quarterlyCredit: half ? 0 : Math.round((perYear / 4) * 100) / 100, halfYearlyCredit: half ? Math.round((perYear / 2) * 100) / 100 : 0,
+    quarterlyCredit: half || kind === "EVENT" ? 0 : Math.round((perYear / 4) * 100) / 100, halfYearlyCredit: half && kind !== "EVENT" ? Math.round((perYear / 2) * 100) / 100 : 0,
     maxBalance: Math.max(0, Number(fd.get("maxBalance")) || 0),
-    carryForward: kind === "RESTRICTED" ? false : fd.get("carryForward") === "on", isCompOff: kind === "COMP_OFF", restrictedOnly: kind === "RESTRICTED",
+    carryForward: kind === "RESTRICTED" || kind === "EVENT" ? false : fd.get("carryForward") === "on", isCompOff: kind === "COMP_OFF", restrictedOnly: kind === "RESTRICTED",
     active: fd.get("active") !== "off", policy: JSON.stringify(kind === "RESTRICTED" ? { ...policy, allowHalfDay: false } : policy),
   };
   if (data.restrictedOnly) {
@@ -304,7 +310,7 @@ export async function importAttendance(_: Result, fd: FormData): Promise<Result>
     const shift = await shiftFor(u);
     const at = (hm: string) => new Date(`${date}T${hm}:00+05:30`);
     const work = cout ? hmToMin(cout) - hmToMin(cin) : 0;
-    const status = !cout ? "PRESENT" : work < shift.halfDayMinutes ? "HALF_DAY" : hmToMin(cin) > hmToMin(shift.start) + shift.graceMinutes ? "LATE" : "PRESENT";
+    const { status } = await dayStatus(u.id, date, at(cin), cout ? at(cout) : null, shift);
     const data = { checkInAt: at(cin), checkOutAt: cout ? at(cout) : null, source: "BIOMETRIC", status, workMinutes: work };
     await db.attendance.upsert({ where: { userId_date: { userId: u.id, date } }, create: { userId: u.id, date, ...data }, update: data });
     ok++;
@@ -424,15 +430,23 @@ export async function changeRole(_: Result, fd: FormData): Promise<Result> {
 // ───────── Settings: generic keys ─────────
 const EDITABLE: (keyof Settings)[] = [
   "orgName", "website", "quickLinks", "orgType", "contactPerson", "contactPhone", "contactEmail", "orgAddress", "licenceCount",
-  "regularizationEnabled", "permissionEnabled", "blockCheckinOnLeave", "regularizationWindowDays", "permissionLimitMinutes", "absentOnMissedCheckout", "slotMinutes", "compOffExpiryDays",
+  "regularizationEnabled", "permissionEnabled", "blockCheckinOnLeave", "permissionLimitMinutes", "absentOnMissedCheckout", "compOffExpiryDays",
+  "checkInCutoff", "checkOutCutoff", "strictHours", "permissionMaxMinutes", "regularizationMonthlyLimit", "requestPastDays", "requestFutureDays",
+  "monthlyReminderDay", "approvalDeadlineDay", "birthdayWishes",
 ];
+const NUM_KEYS: Partial<Record<keyof Settings, [number, number]>> = {
+  licenceCount: [0, 100000], permissionLimitMinutes: [0, 6000], permissionMaxMinutes: [0, 600], regularizationMonthlyLimit: [0, 31],
+  requestPastDays: [0, 365], requestFutureDays: [0, 365], monthlyReminderDay: [0, 28], approvalDeadlineDay: [0, 31],
+};
 export async function saveSettingKeys(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
   const vals: Partial<Settings> = {};
   for (const k of EDITABLE) {
     if (!fd.has(k) && !fd.has(`${k}__checkbox`)) continue;
     let v = fd.has(`${k}__checkbox`) ? (fd.get(k) === "on" ? "1" : "0") : str(fd, k);
-    if (["licenceCount", "regularizationWindowDays", "permissionLimitMinutes", "slotMinutes"].includes(k)) v = String(Math.max(0, Math.min(100000, Math.round(Number(v) || 0))));
+    const range = NUM_KEYS[k];
+    if (range) v = String(Math.max(range[0], Math.min(range[1], Math.round(Number(v) || 0))));
+    if ((k === "checkInCutoff" || k === "checkOutCutoff") && v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return { error: "Enter cutoff times as HH:MM." };
     if (k === "compOffExpiryDays") v = String(Math.max(1, Math.min(730, Math.round(Number(v) || 90))));
     if (k === "contactEmail" && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { error: "Enter a valid contact email." };
     if (k === "website" && v && !/^https?:\/\//.test(v)) return { error: "Website must start with https://" };

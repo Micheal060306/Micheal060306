@@ -9,11 +9,23 @@ export const DEFAULT_SETTINGS = {
   // Organization setup
   orgType: "Private Limited", contactPerson: "", contactPhone: "", contactEmail: "", orgAddress: "", licenceCount: "25",
   // Attendance methods and check-in policy
-  regularizationEnabled: "1", permissionEnabled: "1", blockCheckinOnLeave: "1", regularizationWindowDays: "30",
+  regularizationEnabled: "1", permissionEnabled: "1", blockCheckinOnLeave: "1", regularizationWindowDays: "30", // replaced by requestPastDays
   // Who approves each request type: MANAGER (reporting manager; HR can also act) or HR (HR only)
   approvalRoute: '{"LEAVE":"MANAGER","COMPOFF":"MANAGER","REGULARIZATION":"MANAGER","PERMISSION":"MANAGER","TIMESHEET":"MANAGER","LETTER":"HR","EXIT":"HR"}',
   quickLinks: "",
   compOffExpiryDays: "90", // a comp-off credit can be used up to this many days after the worked date
+  // Attendance policy
+  checkInCutoff: "11:00", // check-in closes at this time ("" = no cutoff)
+  checkOutCutoff: "22:00", // a day not checked out by this time lapses and counts as absent
+  strictHours: "1", // the full shift length must be worked; a shortfall needs a permission or counts as leave
+  permissionMaxMinutes: "60", // longest single hourly permission
+  regularizationMonthlyLimit: "4", // regularization requests per month (0 = no limit)
+  requestPastDays: "30", // leave, regularization, permission and comp-off: how far back
+  requestFutureDays: "30", // leave and permission: how far ahead
+  // Reminders
+  monthlyReminderDay: "25", // employees: regularize and apply leave
+  approvalDeadlineDay: "30", // managers: approve by this day (last day of shorter months)
+  birthdayWishes: "1",
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 

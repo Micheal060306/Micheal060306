@@ -1,4 +1,5 @@
 "use server";
+import { dayStatus, recheckDay } from "@/lib/day-rule";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -66,6 +67,13 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
       if (store && !(await db.leaveBalance.findUnique({ where: key }))) await getOrCreateBalance(lr.userId, lr.leaveTypeId, year);
       else if (store)
           await db.leaveBalance.update({ where: { userId_leaveTypeId_year: { userId: lr.userId, leaveTypeId: lr.leaveTypeId, year } }, data: { used: { increment: lr.days } } });
+      // Half-day leave halves the hours required that day.
+      if (approved && lr.session !== "FULL") await recheckDay(lr.userId, lr.fromDate);
+      break;
+    }
+    case "PERMISSION": {
+      // An approved permission covers a short day.
+      if (approved) { const p = await db.hourlyPermission.findUniqueOrThrow({ where: { id } }); await recheckDay(p.userId, p.date); }
       break;
     }
     case "TIMESHEET":
@@ -77,7 +85,7 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
         const shift = await shiftFor(r.user);
         const at = (hm: string) => new Date(`${rg.date}T${hm}:00+05:30`);
         const work = hmToMin(rg.outTime) - hmToMin(rg.inTime);
-        const status = work < shift.halfDayMinutes ? "HALF_DAY" : hmToMin(rg.inTime) > hmToMin(shift.start) + shift.graceMinutes ? "LATE" : "PRESENT";
+        const { status } = await dayStatus(rg.userId, rg.date, at(rg.inTime), at(rg.outTime), shift);
         await db.attendance.upsert({
           where: { userId_date: { userId: rg.userId, date: rg.date } },
           create: { userId: rg.userId, date: rg.date, checkInAt: at(rg.inTime), checkOutAt: at(rg.outTime), workMinutes: work, status, source: "REGULARIZATION", checkOutNote: `Regularized: ${rg.reason}` },

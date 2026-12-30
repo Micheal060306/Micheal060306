@@ -5,10 +5,11 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { ensureQuartersCredited } from "@/lib/leave";
 import { dayStatuses } from "@/lib/attendance";
-import { dayWeight, shiftFor, shiftMinutes } from "@/lib/shift";
+import { endOn, requiredMinutes, shiftFor } from "@/lib/shift";
+import { checkInClosedReason } from "@/lib/day-rule";
 import { wallPosts } from "@/lib/wall";
 import { mapsLink } from "@/lib/geo";
-import { addDays, dateKey, fmtDate, fmtDuration, fmtTime, weekday } from "@/lib/time";
+import { addDays, dateKey, fmtDate, fmtDuration, fmtHm, fmtTime, hmToMin, minutesOfDay, weekday } from "@/lib/time";
 import { PunchCard, ShiftCountdown } from "@/components/punch-card";
 import { Wall } from "@/components/wall";
 import { TodayPlan } from "@/components/work-plan";
@@ -40,9 +41,11 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const status = (a?: { checkOutAt: Date | null }[]) => (!a?.length ? "Yet to check-in" : a[0].checkOutAt ? "Checked out" : "In");
   const planned = logs.filter((l) => l.planned);
-  // Daily target: the shift's length (half on a half-day Saturday; a full day when working on a day off).
-  const w = dayWeight(today, shift);
-  const meta = { department: user.department?.name ?? "", role: user.designation, date: today, target: Math.round(shiftMinutes(shift) * (w || 1)) };
+  // Daily target: the hours that must be worked today (9 h on weekdays, Saturday's shorter shift on Saturdays).
+  const meta = { department: user.department?.name ?? "", role: user.designation, date: today, target: requiredMinutes(today, shift) };
+  const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const closedNote = !att ? await checkInClosedReason(user, today)
+    : att && !att.checkOutAt && att.status === "ABSENT" ? `Check-out closed${HM.test(s.checkOutCutoff) ? ` at ${fmtHm(s.checkOutCutoff)}` : ""}. Today counts as leave; raise a regularization if you worked.` : "";
   const projOpts = projects.map((p) => ({ id: p.id, name: p.name, color: p.color }));
   const toItem = (e: (typeof logs)[number]) => ({ id: e.id, projectId: e.projectId, category: e.category, task: e.task, description: e.description, priority: e.priority,
     minutes: e.planned ? e.plannedMinutes : e.minutes, status: e.status, remark: e.remark, actual: e.minutes, planned: e.planned });
@@ -57,6 +60,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <PunchCard
           user={{ name: user.name, empCode: user.empCode, designation: user.designation, photo: user.photo }}
           state={!att ? "none" : att.checkOutAt ? "out" : "in"}
+          closedNote={closedNote}
           checkInAt={att?.checkInAt.toISOString()}
           checkOutLabel={fmtTime(att?.checkOutAt)}
           mapUrl={att?.checkInLat != null ? mapsLink(att.checkInLat, att.checkInLng!) : undefined}
@@ -105,14 +109,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               <div>
                 <div className="font-display text-xl font-bold">{greet}, {user.name.split(" ")[0]}</div>
                 <div className="mt-1 text-sm text-muted">
-                  {att && !att.checkOutAt ? <ShiftCountdown shiftEnd={shift.end} checkedIn /> : att ? `You worked ${fmtDuration(att.workMinutes)} today.` : `Have a productive day! Your shift is ${shift.name} [${shift.start} – ${shift.end}].`}
+                  {att && !att.checkOutAt ? <ShiftCountdown shiftEnd={endOn(today, shift)} checkedIn /> : att ? `You worked ${fmtDuration(att.workMinutes)} today.` : `Have a productive day! Your shift is ${shift.name} [${shift.start} – ${endOn(today, shift)}].`}
                 </div>
               </div>
               {att && <div className="text-right text-sm"><div className="text-muted">Total hours today</div><div className="font-display text-2xl font-bold">{fmtDuration(att.checkOutAt ? att.workMinutes : Math.round((Date.now() - att.checkInAt.getTime()) / 60000))}</div></div>}
             </div>
 
             <Card title="Work Schedule" action={<span className="text-xs text-muted">{fmtDate(monday, { day: "numeric", month: "short" })} – {fmtDate(addDays(monday, 6), { day: "numeric", month: "short", year: "numeric" })}</span>}>
-              <div className="mb-3 text-sm"><span className="font-semibold">{shift.name}</span> <span className="text-muted">[{shift.start} – {shift.end}]</span></div>
+              <div className="mb-3 text-sm"><span className="font-semibold">{shift.name}</span> <span className="text-muted">[{shift.start} – {shift.end}{shift.satEnd ? `, Sat till ${shift.satEnd}` : ""}]</span></div>
               <div className="grid grid-cols-7 gap-2">
                 {week.map((d) => (
                   <div key={d.date} className={cx("rounded-xl border p-2 text-center", d.date === today ? "border-brand-400 bg-brand-50" : "border-line")}>

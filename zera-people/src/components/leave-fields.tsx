@@ -5,7 +5,7 @@ import { Field, Row } from "./fields";
 type T = { id: string; name: string; available: number; restricted?: boolean; note?: string };
 export type RhDate = { date: string; name: string; label: string };
 
-export function LeaveFields({ types, today, rhDates = [], initialRh }: { types: T[]; today: string; rhDates?: RhDate[]; initialRh?: string }) {
+export function LeaveFields({ types, today, rhDates = [], initialRh, minDate, maxDate }: { types: T[]; today: string; rhDates?: RhDate[]; initialRh?: string; minDate?: string; maxDate?: string }) {
   const [session, setSession] = useState("FULL");
   const [from, setFrom] = useState(today);
   const [typeId, setTypeId] = useState((initialRh && types.find((t) => t.restricted)?.id) || types[0]?.id || "");
@@ -15,7 +15,7 @@ export function LeaveFields({ types, today, rhDates = [], initialRh }: { types: 
     <>
       <Field label="Leave type">
         <select name="leaveTypeId" className="input" required value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-          {types.map((t) => <option key={t.id} value={t.id}>{t.name}{Number.isFinite(t.available) ? ` — ${t.available} ${t.restricted ? "left" : "day(s) available"}${t.note ? ` (${t.note})` : ""}` : ""}</option>)}
+          {types.map((t) => <option key={t.id} value={t.id}>{t.name}{Number.isFinite(t.available) ? ` — ${t.available} ${t.restricted ? "left" : "day(s) available"}${t.note ? ` (${t.note})` : ""}` : t.note ? ` — ${t.note}` : ""}</option>)}
         </select>
       </Field>
       {restricted ? (
@@ -34,8 +34,8 @@ export function LeaveFields({ types, today, rhDates = [], initialRh }: { types: 
       ) : (
         <>
           <Row>
-            <Field label="From"><input type="date" name="fromDate" className="input" required value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-            {session === "FULL" ? <Field label="To"><input type="date" name="toDate" className="input" required defaultValue={today} min={from} /></Field> : <div />}
+            <Field label="From"><input type="date" name="fromDate" className="input" required value={from} min={minDate} max={maxDate} onChange={(e) => setFrom(e.target.value)} /></Field>
+            {session === "FULL" ? <Field label="To"><input type="date" name="toDate" className="input" required defaultValue={today} min={from} max={maxDate} /></Field> : <div />}
           </Row>
           <div role="radiogroup" aria-label="Session">
             <span className="label">Session</span>

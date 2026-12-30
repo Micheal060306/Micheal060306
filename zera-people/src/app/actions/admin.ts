@@ -98,9 +98,10 @@ export async function upsertShift(_: Result, fd: FormData): Promise<Result> {
   const id = str(fd, "id");
   const data = {
     name: str(fd, "name"), start: str(fd, "start"), end: str(fd, "end"), graceMinutes: Math.max(0, Math.round(num(fd, "graceMinutes"))),
-    halfDayMinutes: Math.max(0, Math.round(num(fd, "halfDayMinutes"))), saturday: str(fd, "saturday"), sundayOff: fd.get("sundayOff") === "on",
+    halfDayMinutes: Math.max(0, Math.round(num(fd, "halfDayMinutes"))), saturday: str(fd, "saturday"), satEnd: str(fd, "satEnd"), sundayOff: fd.get("sundayOff") === "on",
   };
   if (!data.name || !HM.test(data.start) || !HM.test(data.end) || data.end <= data.start) return { error: "Enter a name and a valid start and end time." };
+  if (data.satEnd && (!HM.test(data.satEnd) || data.satEnd <= data.start)) return { error: "Saturday end time must be after the start time." };
   if (!["FULL", "HALF", "OFF", "ALT"].includes(data.saturday)) return { error: "Choose a Saturday rule." };
   try {
     if (id) await db.shift.update({ where: { id }, data }); else await db.shift.create({ data });
