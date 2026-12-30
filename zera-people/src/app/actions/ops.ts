@@ -434,7 +434,7 @@ const EDITABLE: (keyof Settings)[] = [
   "orgName", "website", "quickLinks", "orgType", "contactPerson", "contactPhone", "contactEmail", "orgAddress", "licenceCount",
   "regularizationEnabled", "permissionEnabled", "blockCheckinOnLeave", "permissionLimitMinutes", "absentOnMissedCheckout", "compOffExpiryDays",
   "checkInCutoff", "checkOutCutoff", "strictHours", "permissionMaxMinutes", "regularizationMonthlyLimit", "requestPastDays", "requestFutureDays",
-  "monthlyReminderDay", "approvalDeadlineDay", "birthdayWishes",
+  "monthlyReminderDay", "approvalDeadlineDay", "birthdayWishes", "emailReminders", "appUrl",
 ];
 const NUM_KEYS: Partial<Record<keyof Settings, [number, number]>> = {
   licenceCount: [0, 100000], permissionLimitMinutes: [0, 6000], permissionMaxMinutes: [0, 600], regularizationMonthlyLimit: [0, 31],
@@ -452,6 +452,7 @@ export async function saveSettingKeys(_: Result, fd: FormData): Promise<Result> 
     if (k === "compOffExpiryDays") v = String(Math.max(1, Math.min(730, Math.round(Number(v) || 90))));
     if (k === "contactEmail" && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { error: "Enter a valid contact email." };
     if (k === "website" && v && !/^https?:\/\//.test(v)) return { error: "Website must start with https://" };
+    if (k === "appUrl" && v && !/^https?:\/\/[^\s/]+$/.test(v.replace(/\/+$/, ""))) return { error: "App address must look like https://people.example.com" };
     vals[k] = v.slice(0, k === "quickLinks" ? 3000 : 500);
   }
   await saveSettings(vals);

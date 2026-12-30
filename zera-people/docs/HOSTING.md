@@ -75,6 +75,18 @@ Rough size: one selfie is about 100 KB. 25 people × 2 selfies × 250 working da
 | `DATA_KEY` | 64 hex characters. Keep a copy in a safe place: without it the saved ID and bank details can't be read |
 | `STORAGE_DIR` | the folder from step 3, e.g. `/home/u123456789/zera-people-files` |
 
+**Email reminders (optional).** Create a mailbox such as `noreply@zeralytics.in` in hPanel → Emails, then add:
+
+| Key | Value |
+|---|---|
+| `SMTP_HOST` | `smtp.hostinger.com` |
+| `SMTP_PORT` | `465` |
+| `SMTP_USER` | `noreply@zeralytics.in` |
+| `SMTP_PASS` | that mailbox's password |
+| `MAIL_FROM` | `Zera People <noreply@zeralytics.in>` |
+
+Restart the app, then use **Settings → Attendance → Email → Send me a test email**. Without these the app works with in-app notifications only.
+
 If the password has special characters (`@ : / # ?`), replace them in the URL: `@`→`%40`, `:`→`%3A`, `/`→`%2F`, `#`→`%23`, `?`→`%3F`.
 
 **6. Deploy.** The build creates the tables automatically. Later deploys update the tables but never delete data.

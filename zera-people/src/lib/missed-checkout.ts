@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { pendingCount } from "./approvals";
 import { applyPolicy2027 } from "./bootstrap";
 import { birthdaysOn } from "./birthdays";
+import { processOutbox, queueEmail } from "./mail";
 import { db } from "./db";
 import { notify } from "./notify";
 import { getSettings } from "./settings";
@@ -21,13 +22,15 @@ export async function markMissedCheckouts() {
   const pastCut = HM.test(s.checkOutCutoff) && minutesOfDay() >= hmToMin(s.checkOutCutoff);
   const open = await db.attendance.findMany({
     where: { date: pastCut ? { lte: today } : { lt: today }, checkOutAt: null, status: { not: "ABSENT" } },
-    select: { id: true, userId: true, date: true },
+    select: { id: true, userId: true, date: true, user: { select: { email: true } } },
   });
   for (const a of open) {
     const n = await db.attendance.updateMany({ where: { id: a.id, checkOutAt: null, status: { not: "ABSENT" } }, data: { status: "ABSENT", workMinutes: 0 } });
-    if (n.count) await notify(a.userId, "Day lapsed: no check-out",
-      `You didn't check out on ${fmtDate(a.date)}${HM.test(s.checkOutCutoff) ? ` before ${fmtHm(s.checkOutCutoff)}` : ""}, so the day counts as leave. Raise a regularization if you worked.`,
-      `/attendance/regularization?new=1&date=${a.date}`);
+    if (!n.count) continue;
+    const body = `You didn't check out on ${fmtDate(a.date)}${HM.test(s.checkOutCutoff) ? ` before ${fmtHm(s.checkOutCutoff)}` : ""}, so the day counts as leave. Raise a regularization if you worked.`;
+    const link = `/attendance/regularization?new=1&date=${a.date}`;
+    await notify(a.userId, "Day lapsed: no check-out", body, link);
+    await queueEmail([a.user.email], "LAPSED", "Day lapsed: no check-out", [body], link, "Raise a regularization");
   }
   return open.length;
 }
@@ -53,7 +56,7 @@ export async function monthlyReminders(today: string) {
   const deadline = Math.min(Number(s.approvalDeadlineDay) || 0, end);
   const monthName = fmtDate(today, { month: "long", year: "numeric" });
   if (remindDay > 0 && day === remindDay && (await claim("monthly-reminder", today))) {
-    const users = await db.user.findMany({ where: { active: true, loginStatus: { not: "DISABLED" } }, select: { id: true } });
+    const users = await db.user.findMany({ where: { active: true, loginStatus: { not: "DISABLED" } }, select: { id: true, email: true, name: true, preferredName: true } });
     const absent = await db.attendance.groupBy({ by: ["userId"], where: { date: { startsWith: ym }, status: "ABSENT" }, _count: { _all: true } });
     const count = new Map(absent.map((a) => [a.userId, a._count._all]));
     if (users.length) await db.notification.createMany({
@@ -66,14 +69,25 @@ export async function monthlyReminders(today: string) {
         };
       }),
     });
+    for (const u of users) {
+      const n = count.get(u.id) ?? 0;
+      await queueEmail([u.email], "MONTHLY", `Close ${monthName}: regularize and apply leave`, [
+        `Hi ${(u.preferredName || u.name).split(" ")[0]},`,
+        n ? `${n} day(s) in ${monthName} are marked absent. If you were working, raise a regularization for each.` : `Please check your attendance for ${monthName}.`,
+        `Apply any leave you took this month that isn't applied yet.${deadline ? ` Managers approve by the ${ordinal(deadline)}${deadline === end ? " (month end)" : ""}.` : ""}`,
+      ], n ? "/attendance" : "/leave", n ? "Check my attendance" : "Apply leave");
+    }
   }
   if (deadline > 0 && (day === Math.max(1, deadline - 2) || day === deadline) && (await claim("approval-deadline", today))) {
-    const approvers = await db.user.findMany({ where: { active: true, OR: [{ role: { in: ["ADMIN", "SUPER_ADMIN"] } }, { reports: { some: {} } }] }, select: { id: true, role: true } });
+    const approvers = await db.user.findMany({ where: { active: true, OR: [{ role: { in: ["ADMIN", "SUPER_ADMIN"] } }, { reports: { some: {} } }] }, select: { id: true, role: true, email: true } });
     const by = fmtDate(`${ym}-${String(deadline).padStart(2, "0")}`, { day: "numeric", month: "short" });
     for (const a of approvers) {
       const n = await pendingCount(a);
-      if (n > 0) await notify(a.id, day === deadline ? `Last day: ${n} request(s) awaiting your approval` : `${n} request(s) to approve by ${by}`,
-        `Approve or reject leave, regularization and permission requests for ${monthName} so attendance can be closed.`, "/home/approvals");
+      if (n === 0) continue;
+      const title = day === deadline ? `Last day: ${n} request(s) awaiting your approval` : `${n} request(s) to approve by ${by}`;
+      const body = `Approve or reject leave, regularization and permission requests for ${monthName} so attendance can be closed.`;
+      await notify(a.id, title, body, "/home/approvals");
+      await queueEmail([a.email], "DEADLINE", title, [body], "/home/approvals", "Review approvals");
     }
   }
 }
@@ -83,12 +97,17 @@ export async function birthdays(today: string) {
   if ((await getSettings()).birthdayWishes !== "1" || !(await claim("birthdays", today))) return;
   const people = await birthdaysOn(today);
   if (!people.length) return;
-  const everyone = await db.user.findMany({ where: { active: true }, select: { id: true } });
+  const everyone = await db.user.findMany({ where: { active: true }, select: { id: true, email: true } });
   for (const p of people) {
     const name = p.name;
+    const org = (await getSettings()).orgName;
     await notify(p.id, `Happy birthday, ${name.split(" ")[0]}!`, "Wishing you a wonderful year ahead from all of us.", "/home/org/birthdays");
+    await queueEmail([everyone.find((u) => u.id === p.id)?.email], "BIRTHDAY", `Happy birthday, ${name.split(" ")[0]}! 🎂`,
+      [`Wishing you a wonderful year ahead, from all of us at ${org}.`, "Your colleagues can send you wishes on the wall today."], "/home?tab=feeds", "See your wishes");
     const others = everyone.filter((u) => u.id !== p.id);
     if (others.length) await db.notification.createMany({ data: others.map((u) => ({ userId: u.id, title: `It's ${name}'s birthday today`, body: "Send your wishes on the wall!", link: p.departmentId ? "/home/team" : "/home?tab=feeds" })) });
+    await queueEmail(others.map((u) => u.email), "BIRTHDAY", `It's ${name}'s birthday today 🎂`,
+      [`${name}${p.designation ? `, ${p.designation}${p.department ? ` in ${p.department}` : ""},` : ""} celebrates a birthday today.`, "Send your wishes on the wall."], p.departmentId ? "/home/team" : "/home?tab=feeds", "Send wishes");
   }
 }
 
@@ -103,6 +122,7 @@ export async function runDailyJobs() {
     await markMissedCheckouts();
     await monthlyReminders(today);
     await birthdays(today);
+    void processOutbox(); // retries anything still queued
     if (await claim("cleanup", today)) {
       // keep 60 days of job keys
       const old = addDays(today, -60);

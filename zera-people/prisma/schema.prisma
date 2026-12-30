@@ -623,3 +623,21 @@ model WorkflowRun {
   detail     String @db.Text   @default(dbgenerated("('')"))
   createdAt  DateTime @default(now())
 }
+
+/// Outgoing email: queued by reminders, sent in the background with retries.
+model EmailOutbox {
+  id        String    @id @default(cuid())
+  to        String    @db.VarChar(254)
+  subject   String    @db.VarChar(250)
+  text      String    @db.Text
+  html      String    @db.MediumText
+  kind      String    @default("") @db.VarChar(30) // MONTHLY | DEADLINE | BIRTHDAY | LAPSED | TEST
+  status    String    @default("PENDING") @db.VarChar(10) // PENDING | SENDING | SENT | FAILED
+  attempts  Int       @default(0)
+  error     String    @default("") @db.VarChar(500)
+  createdAt DateTime  @default(now())
+  nextAt    DateTime  @default(now()) // a failed send waits until then
+  sentAt    DateTime?
+
+  @@index([status, nextAt])
+}

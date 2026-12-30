@@ -7,7 +7,8 @@ import { getSettings } from "@/lib/settings";
 import { WelcomeTour } from "@/components/welcome-tour";
 import { isAdmin } from "@/lib/roles";
 import { fmtHm, ordinal } from "@/lib/time";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { saveSettings } from "@/lib/settings";
 import { COOKIE, sessionInfo } from "@/lib/session";
 import { SessionTimer } from "@/components/session-timer";
 
@@ -24,6 +25,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   await runDailyJobs();
   const s = await getSettings();
   const session = await sessionInfo((await cookies()).get(COOKIE)?.value);
+  // Email links need the app's web address: take it from an admin's visit when HR hasn't set one
+  // (only admins, so nobody else can plant a different address through a forged Host header). HR can edit it in Settings.
+  if (!s.appUrl && isAdmin(user)) {
+    const h = await headers();
+    const host = h.get("x-forwarded-host") || h.get("host");
+    if (host && /^[a-z0-9.-]+(:\d+)?$/i.test(host)) await saveSettings({ appUrl: `${h.get("x-forwarded-proto")?.split(",")[0] || (host.startsWith("localhost") ? "http" : "https")}://${host}` });
+  }
   const [notes, unread, pending, onboarding] = await Promise.all([
     db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 12 }),
     db.notification.count({ where: { userId: user.id, read: false } }),

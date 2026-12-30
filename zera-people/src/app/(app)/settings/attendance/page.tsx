@@ -4,6 +4,12 @@ import { saveSettingKeys } from "@/app/actions/ops";
 import { ActionForm, Submit } from "@/components/action-form";
 import { Field, Row } from "@/components/fields";
 import { Card, PageHeader } from "@/components/ui";
+import { db } from "@/lib/db";
+import { mailConfig } from "@/lib/mail";
+import { retryFailedEmails, sendTestEmail } from "@/app/actions/mail";
+
+const KIND: Record<string, string> = { MONTHLY: "Monthly reminder", DEADLINE: "Approval deadline", BIRTHDAY: "Birthday", LAPSED: "Day lapsed", TEST: "Test" };
+const TONE: Record<string, string> = { SENT: "bg-emerald-50 text-emerald-700", PENDING: "bg-sun-100 text-ink", SENDING: "bg-sun-100 text-ink", FAILED: "bg-red-50 text-red-700" };
 
 function Toggle({ name, label, hint, on }: { name: string; label: string; hint: string; on: boolean }) {
   return (
@@ -18,6 +24,11 @@ function Toggle({ name, label, hint, on }: { name: string; label: string; hint: 
 export default async function AttendanceSettings() {
   await requireAdmin();
   const s = await getSettings();
+  const mail = mailConfig();
+  const [log, failed] = await Promise.all([
+    db.emailOutbox.findMany({ orderBy: { createdAt: "desc" }, take: 15, select: { id: true, to: true, subject: true, kind: true, status: true, error: true, createdAt: true } }),
+    db.emailOutbox.count({ where: { status: "FAILED" } }),
+  ]);
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Attendance settings" subtitle="Check-in methods, policy and requests." />
@@ -59,9 +70,35 @@ export default async function AttendanceSettings() {
             <Field label="Managers approve by day" hint="Managers with pending requests are reminded. Shorter months use their last day. 0 = off."><input type="number" min="0" max="31" name="approvalDeadlineDay" className="input" defaultValue={s.approvalDeadlineDay} /></Field>
           </Row>
           <Toggle name="birthdayWishes" label="Birthday notifications" hint="Everyone gets a notification on each colleague&apos;s birthday. The walls always show a highlighted birthday card, from the date of birth in each profile." on={s.birthdayWishes === "1"} />
+          <Toggle name="emailReminders" label="Also send reminders by email" hint="Monthly reminders, approval deadlines, birthday wishes and lapsed-day notices go to each person's work email as well as the app." on={s.emailReminders === "1"} />
+          <Field label="App address (used in email links)" hint="Filled in automatically from an admin's first visit."><input name="appUrl" className="input" placeholder="https://people.example.com" defaultValue={s.appUrl} /></Field>
         </Card>
         <div className="flex justify-end"><Submit>Save attendance settings</Submit></div>
       </ActionForm>
+      <Card title="Email" className="mt-4 space-y-3">
+        {mail.ready
+          ? <p className="text-sm">Email is set up: sending through <b>{mail.host}</b> as <b>{mail.from}</b>.</p>
+          : <div className="rounded-xl bg-sun-100 p-3 text-sm">
+              <b>Email isn&apos;t set up yet</b>, so reminders appear only in the app. To send email, add these environment variables in your hosting panel and restart the app:
+              <code className="mt-2 block whitespace-pre-wrap text-xs">SMTP_HOST=smtp.hostinger.com{"\n"}SMTP_PORT=465{"\n"}SMTP_USER=noreply@yourdomain{"\n"}SMTP_PASS=(the mailbox password){"\n"}MAIL_FROM=Zera People &lt;noreply@yourdomain&gt;</code>
+            </div>}
+        <div className="flex flex-wrap gap-2">
+          <ActionForm action={sendTestEmail}><Submit className="btn-sm">Send me a test email</Submit></ActionForm>
+          {failed > 0 && <ActionForm action={retryFailedEmails}><Submit className="btn-sm">Retry {failed} failed</Submit></ActionForm>}
+        </div>
+        {log.length > 0 && (
+          <div className="overflow-x-auto"><table className="table"><thead><tr><th>When</th><th>To</th><th>Email</th><th>Status</th></tr></thead><tbody>
+            {log.map((m) => (
+              <tr key={m.id}>
+                <td className="whitespace-nowrap text-xs">{m.createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</td>
+                <td className="text-xs">{m.to}</td>
+                <td className="text-xs"><div className="font-medium">{m.subject}</div><div className="text-muted">{KIND[m.kind] ?? m.kind}</div></td>
+                <td><span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${TONE[m.status] ?? ""}`} title={m.error}>{m.status === "SENDING" ? "Sending" : m.status[0] + m.status.slice(1).toLowerCase()}</span>{m.error && m.status !== "SENT" && <div className="mt-1 max-w-[220px] truncate text-[11px] text-red-600" title={m.error}>{m.error}</div>}</td>
+              </tr>
+            ))}
+          </tbody></table></div>
+        )}
+      </Card>
     </div>
   );
 }

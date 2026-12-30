@@ -26,6 +26,8 @@ export const DEFAULT_SETTINGS = {
   monthlyReminderDay: "25", // employees: regularize and apply leave
   approvalDeadlineDay: "30", // managers: approve by this day (last day of shorter months)
   birthdayWishes: "1",
+  emailReminders: "1", // also send reminders by email (needs the SMTP_* environment variables)
+  appUrl: process.env.APP_URL || "", // web address used in email links; filled in from the first visit when empty
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 
