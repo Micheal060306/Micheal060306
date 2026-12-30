@@ -100,6 +100,20 @@ export function useGeo(): GeoState & { locate: () => void; skip: () => void } {
   }, [stop]);
 
   useEffect(() => { locate(); return () => { run.current++; stop(); }; }, [locate, stop]);
+
+  // When the person allows location (site permission or phone setting) and comes back, fetch it again automatically.
+  const failRef = useRef<Fail | null>(null);
+  failRef.current = st.fail;
+  useEffect(() => {
+    const again = () => { const f = failRef.current; if (f && f !== "skipped" && f !== "insecure" && f !== "unsupported") locate(); };
+    let perm: PermissionStatus | undefined;
+    const onPerm = () => { if (perm?.state !== "denied") again(); };
+    navigator.permissions?.query({ name: "geolocation" as PermissionName }).then((p) => { perm = p; p.addEventListener("change", onPerm); }).catch(() => {});
+    const onVisible = () => { if (document.visibilityState === "visible") again(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => { perm?.removeEventListener("change", onPerm); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); };
+  }, [locate]);
   return { ...st, locate, skip };
 }
 
@@ -115,7 +129,7 @@ function device() {
 const HELP: Record<string, string[]> = {
   ios: ["Open Settings → Privacy & Security → Location Services and turn it on.", "In the same list, tap Safari Websites → choose \u201cWhile Using the App\u201d.", "Back here, tap \u201caA\u201d in the address bar → Website Settings → Location → Allow, then Retry."],
   "ios-app": ["Open Settings → Privacy & Security → Location Services and turn it on.", "Tap Safari Websites → \u201cWhile Using the App\u201d (the installed app uses Safari's setting).", "Close Zera People fully, open it again and tap Retry."],
-  android: ["Swipe down from the top and turn on Location.", "In Chrome, tap the icon left of the address → Permissions → Location → Allow.", "Tap Retry."],
+  android: ["Tap the icon at the left of the address bar (next to people.zeralytics.in) → Permissions → Location → Allow. Turning on phone location alone is not enough if this site was blocked.", "Also swipe down from the top and make sure Location is on.", "Come back here: location is fetched automatically, or tap Retry."],
   "android-app": ["Swipe down from the top and turn on Location.", "Long-press the Zera People icon → App info → Permissions → Location → Allow.", "Open the app again and tap Retry."],
   desktop: ["Click the icon at the left of the address bar → Site settings → Location → Allow.", "On Windows: Settings → Privacy & security → Location → turn on location for your browser. On Mac: System Settings → Privacy & Security → Location Services → your browser.", "Reload the page and check in again."],
 };
