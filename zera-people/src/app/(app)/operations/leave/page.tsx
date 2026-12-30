@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table";
 import { DecideButtons } from "@/components/decide-buttons";
 import { Check, Field } from "@/components/fields";
 import { LeaveFields } from "@/components/leave-fields";
+import { upcomingRestricted } from "@/lib/rh-dates";
 import { QueueFilter, queueParams } from "@/components/queue-filter";
 import { FormModal } from "@/components/request-bits";
 import { Avatar, PageHeader, Status } from "@/components/ui";
@@ -44,7 +45,7 @@ export default async function LeaveRequests({ searchParams }: { searchParams: Pr
         }))}
         toolbar={<FormModal label="Add request" title="Add leave on behalf" action={applyLeave} className="btn-primary btn-sm" icon={<CalendarPlus size={14} />}>
           <Field label="Employee"><select name="userId" className="input" required><option value="">Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.empCode})</option>)}</select></Field>
-          <LeaveFields today={today} types={types.map((t) => ({ id: t.id, name: t.name, available: NaN }))} />
+          <LeaveFields today={today} rhDates={await upcomingRestricted(today)} types={types.map((t) => ({ id: t.id, name: t.name, available: NaN, restricted: t.restrictedOnly }))} />
           <Check name="approveNow" label="Approve immediately" defaultChecked />
         </FormModal>} />
     </div>

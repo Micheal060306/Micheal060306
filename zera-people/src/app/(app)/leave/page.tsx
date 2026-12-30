@@ -5,23 +5,25 @@ import { balancesFor, ensureQuartersCredited } from "@/lib/leave";
 import { dateKey, fmtDate } from "@/lib/time";
 import { applyLeave } from "@/app/actions/leave";
 import { LeaveFields } from "@/components/leave-fields";
+import { upcomingRestricted } from "@/lib/rh-dates";
 import { FormModal, WithdrawButton } from "@/components/request-bits";
 import { Card, PageHeader, Status } from "@/components/ui";
 
 const SESSION: Record<string, string> = { FULL: "", FIRST_HALF: " · First half", SECOND_HALF: " · Second half" };
 
-export default async function LeaveSummary({ searchParams }: { searchParams: Promise<{ year?: string; apply?: string }> }) {
+export default async function LeaveSummary({ searchParams }: { searchParams: Promise<{ year?: string; apply?: string; rh?: string }> }) {
   const me = await requireUser();
   await ensureQuartersCredited();
   const sp = await searchParams;
   const today = dateKey();
   const thisYear = Number(today.slice(0, 4));
   const year = Number(sp.year) || thisYear;
-  const [balances, requests, holidays, credits] = await Promise.all([
+  const [balances, requests, holidays, credits, rhDates] = await Promise.all([
     balancesFor(me.id, year),
     db.leaveRequest.findMany({ where: { userId: me.id, fromDate: { startsWith: String(year) } }, include: { leaveType: true }, orderBy: { fromDate: "desc" } }),
-    db.holiday.findMany({ where: { date: { gte: today, startsWith: String(year) }, classification: { not: "WORKING" }, OR: [{ locationId: null }, { locationId: me.locationId }] }, orderBy: { date: "asc" }, take: 6 }),
+    db.holiday.findMany({ where: { date: year === thisYear ? { gte: today } : { gte: today, startsWith: String(year) }, classification: { not: "WORKING" }, OR: [{ locationId: null }, { locationId: me.locationId }] }, orderBy: { date: "asc" }, take: 6 }),
     db.leaveCredit.findMany({ where: { userId: me.id, year }, include: { leaveType: true }, orderBy: { quarter: "asc" } }),
+    upcomingRestricted(today, me.locationId),
   ]);
   const upcoming = requests.filter((r) => r.toDate >= today && ["PENDING", "APPROVED"].includes(r.status)).reverse();
   const past = requests.filter((r) => !upcoming.includes(r));
@@ -36,7 +38,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
             {[thisYear - 1, thisYear, thisYear + 1].map((y) => <a key={y} href={`?year=${y}`} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${y === year ? "bg-brand-500 text-white" : "text-muted"}`}>{y}</a>)}
           </div>
           {canApply && <FormModal label="Apply Leave" title="Apply leave" action={applyLeave} initiallyOpen={sp.apply === "1"}>
-            <LeaveFields today={today} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available }))} />
+            <LeaveFields today={today} rhDates={rhDates} initialRh={sp.rh} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available - b.pending, restricted: b.type.restrictedOnly, note: "half" in b ? b.half : undefined }))} />
           </FormModal>}
         </div>} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -44,7 +46,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
           <div key={b.type.id} className="card overflow-hidden">
             <div className="h-1.5" style={{ background: b.type.color }} />
             <div className="p-5">
-              <div className="flex items-center justify-between"><span className="text-sm font-semibold">{b.type.name}</span><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: b.type.color }}>{b.type.code}</span></div>
+              <div className="flex items-center justify-between"><span className="text-sm font-semibold">{b.type.name}{"half" in b && b.half && <span className="ml-1.5 text-xs font-normal text-muted">{b.half}</span>}</span><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: b.type.color }}>{b.type.code}</span></div>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div><div className="text-xs text-muted">Available</div><div className="font-display text-2xl font-bold">{b.type.paid ? b.available : "∞"}</div></div>
                 <div><div className="text-xs text-muted">Booked</div><div className="font-display text-2xl font-bold text-muted">{b.used}</div></div>
@@ -71,7 +73,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
                   <li key={x.h!.id} className="flex items-center gap-4 px-5 py-3">
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sun-100 text-amber-700"><CalendarDays size={16} /></span>
                     <div className="flex-1 text-sm"><div className="font-medium">{x.h!.name}</div><div className="text-xs text-muted">{fmtDate(x.h!.date, { weekday: "short", day: "numeric", month: "short" })}</div></div>
-                    <span className="text-xs text-muted">{x.h!.classification === "RESTRICTED" ? "Restricted" : "Holiday"}</span>
+                    <span className="text-xs text-muted">{x.h!.classification === "RESTRICTED" ? "Restricted" : "Company"}</span>
                   </li>
                 ))}
               </ul>

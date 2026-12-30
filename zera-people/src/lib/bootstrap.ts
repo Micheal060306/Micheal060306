@@ -13,7 +13,27 @@ export const BASE_LEAVE_TYPES = [
   { name: "Earned Leave", code: "EL", color: "#D99A00", quarterlyCredit: 3, maxBalance: 30, carryForward: true },
   { name: "Compensatory Off", code: "CO", color: "#10B981", isCompOff: true, carryForward: false },
   { name: "Loss of Pay", code: "LOP", color: "#6B6880", paid: false, carryForward: false },
+  RESTRICTED_TYPE(),
 ];
+
+/** Optional holidays: 2 per half-year, taken only on a restricted-holiday date. */
+function RESTRICTED_TYPE() {
+  return {
+    name: "Restricted Holiday", code: "RH", color: "#14B8A6", halfYearlyCredit: 2, restrictedOnly: true, carryForward: false,
+    description: "Pick from the restricted holidays in the holiday calendar. 2 are credited for January–June and 2 for July–December; unused ones lapse at the end of each half.",
+    policy: JSON.stringify({ prorate: false, allowHalfDay: false, pastDays: 30 }),
+  };
+}
+
+/** Adds the Restricted Holiday leave type if this organisation doesn't have one yet. */
+export async function ensureRestrictedType(db: Pick<PrismaClient, "leaveType">) {
+  const found = await db.leaveType.findFirst({ where: { restrictedOnly: true } });
+  if (found) return found;
+  const t = RESTRICTED_TYPE();
+  return (await db.leaveType.findUnique({ where: { code: t.code } }))
+    ? db.leaveType.create({ data: { ...t, code: "RSH" } })
+    : db.leaveType.create({ data: t });
+}
 
 /** Shift, leave types and letter templates. Safe to run twice: it only adds what is missing. Returns the default shift id. */
 export async function createBaseData(db: Pick<PrismaClient, "shift" | "leaveType" | "letterTemplate">, signatory: string) {

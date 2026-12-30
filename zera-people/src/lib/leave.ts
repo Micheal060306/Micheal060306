@@ -35,21 +35,24 @@ export async function creditQuarter(year: number, quarter: number) {
   const quarterEnd = new Date(Date.UTC(year, quarter * 3, 0, 23, 59, 59));
   const [users, types] = await Promise.all([
     db.user.findMany({ where: { active: true, joinDate: { lte: quarterEnd } } }),
-    db.leaveType.findMany({ where: { active: true, isCompOff: false, quarterlyCredit: { gt: 0 } } }),
+    db.leaveType.findMany({ where: { active: true, isCompOff: false, OR: [{ quarterlyCredit: { gt: 0 } }, { halfYearlyCredit: { gt: 0 } }] } }),
   ]);
+  const halfEnd = new Date(Date.UTC(year, quarter <= 2 ? 6 : 12, 0, 23, 59, 59));
   let credited = 0;
   for (const u of users) {
     for (const t of types) {
       const p = parsePolicy(t.policy);
-      if (!applicable(p, u) || entitledSince(p, u.joinDate) > quarterEnd) continue;
+      const halfYearly = t.halfYearlyCredit > 0;
+      if (halfYearly && quarter !== 1 && quarter !== 3) continue; // half-yearly credits run in Q1 (Jan–Jun) and Q3 (Jul–Dec)
+      if (!applicable(p, u) || entitledSince(p, u.joinDate) > (halfYearly ? halfEnd : quarterEnd)) continue;
       const done = await db.leaveCredit.findUnique({ where: { userId_leaveTypeId_year_quarter: { userId: u.id, leaveTypeId: t.id, year, quarter } } });
       if (done) continue;
       const bal = await getOrCreateBalance(u.id, t.id, year);
-      let amount = t.quarterlyCredit;
+      let amount = halfYearly ? t.halfYearlyCredit : t.quarterlyCredit;
       // Pro-rate the joining quarter by whole months left (rounded down to half days)
       const since = entitledSince(p, u.joinDate), qStart = new Date(Date.UTC(year, (quarter - 1) * 3, 1));
-      if (p.prorate && since > qStart) amount = Math.floor(((3 - (since.getUTCMonth() - (quarter - 1) * 3)) / 3) * amount * 2) / 2;
-      if (t.maxBalance > 0) amount = Math.max(0, Math.min(amount, t.maxBalance - (bal.credited - bal.used)));
+      if (!halfYearly && p.prorate && since > qStart) amount = Math.floor(((3 - (since.getUTCMonth() - (quarter - 1) * 3)) / 3) * amount * 2) / 2;
+      if (!halfYearly && t.maxBalance > 0) amount = Math.max(0, Math.min(amount, t.maxBalance - (bal.credited - bal.used)));
       await db.$transaction([
         db.leaveCredit.create({ data: { userId: u.id, leaveTypeId: t.id, year, quarter, amount } }),
         db.leaveBalance.update({ where: { id: bal.id }, data: { credited: { increment: amount } } }),
@@ -89,7 +92,10 @@ export async function balancesFor(userId: string, year: number) {
     const pending = (await db.leaveRequest.aggregate({
       where: { userId, leaveTypeId: t.id, status: "PENDING", fromDate: { startsWith: String(year) } }, _sum: { days: true },
     }))._sum.days ?? 0;
-    if (t.isCompOff) {
+    if (t.restrictedOnly) {
+      const r = await restrictedStatus(user, t, dateKey() < `${year}-01-01` ? `${year}-01-01` : dateKey().startsWith(String(year)) ? dateKey() : `${year}-12-31`);
+      out.push({ type: t, credited: r.credited, used: r.used, pending: r.pending, available: r.available, lapsed: r.lapsed, half: r.label });
+    } else if (t.isCompOff) {
       const c = await compOffBalance(userId, year, b.used);
       out.push({ type: t, credited: c.credited, used: b.used, pending, available: c.available, lapsed: c.lapsed });
     } else {
@@ -97,4 +103,70 @@ export async function balancesFor(userId: string, year: number) {
     }
   }
   return out;
+}
+
+// ───── Restricted holidays and future-dated requests ─────
+
+type LT = { id: string; quarterlyCredit: number; halfYearlyCredit: number; maxBalance: number; carryForward: boolean; isCompOff: boolean; policy: string; restrictedOnly: boolean };
+type UserLike = { id: string; departmentId: string | null; employeeType: string; gender: string; joinDate: Date };
+
+export function halfOf(date: string) {
+  const y = date.slice(0, 4), h = Number(date.slice(5, 7)) <= 6 ? 1 : 2;
+  return { half: h, from: `${y}-${h === 1 ? "01-01" : "07-01"}`, to: `${y}-${h === 1 ? "06-30" : "12-31"}`, quarter: h === 1 ? 1 : 3, label: h === 1 ? `Jan–Jun ${y}` : `Jul–Dec ${y}` };
+}
+
+/** Allowance for the half-year containing `date`: credited (or due to be credited), used, pending, available; lapsed = earlier half's unused allowance. */
+export async function restrictedStatus(user: UserLike, t: LT, date: string) {
+  const year = Number(date.slice(0, 4));
+  const one = async (h: ReturnType<typeof halfOf>) => {
+    const credit = await db.leaveCredit.findUnique({ where: { userId_leaveTypeId_year_quarter: { userId: user.id, leaveTypeId: t.id, year, quarter: h.quarter } } });
+    const p = parsePolicy(t.policy);
+    const eligible = applicable(p, user) && entitledSince(p, user.joinDate) <= new Date(`${h.to}T23:59:59Z`);
+    const credited = credit ? credit.amount : eligible ? t.halfYearlyCredit : 0; // not credited yet → what the credit run will give
+    const reqs = await db.leaveRequest.groupBy({ by: ["status"], where: { userId: user.id, leaveTypeId: t.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { gte: h.from, lte: h.to } }, _sum: { days: true } });
+    const used = reqs.find((r) => r.status === "APPROVED")?._sum.days ?? 0, pending = reqs.find((r) => r.status === "PENDING")?._sum.days ?? 0;
+    return { credited, used, pending };
+  };
+  const h = halfOf(date);
+  const cur = await one(h);
+  let lapsed = 0;
+  if (h.half === 2) { const first = await one(halfOf(`${year}-01-01`)); lapsed = Math.max(0, first.credited - first.used); }
+  return { ...cur, available: Math.max(0, cur.credited - cur.used), lapsed, label: h.label };
+}
+
+/**
+ * Balance a new request is checked against, as it will stand on `fromDate`:
+ * credits for quarters up to that date that haven't run yet (e.g. applying in December for January) are counted,
+ * and next year's carry-forward is worked out without freezing it early.
+ */
+export async function availableFor(user: UserLike, t: LT, fromDate: string) {
+  const year = Number(fromDate.slice(0, 4));
+  if (t.restrictedOnly) { const r = await restrictedStatus(user, t, fromDate); return r.available - r.pending; }
+  const pending = (await db.leaveRequest.aggregate({ where: { userId: user.id, leaveTypeId: t.id, status: "PENDING", fromDate: { startsWith: String(year) } }, _sum: { days: true } }))._sum.days ?? 0;
+  if (t.isCompOff) { const b = (await balancesFor(user.id, year)).find((x) => x.type.id === t.id); return (b?.available ?? 0) - pending; }
+  const row = await db.leaveBalance.findUnique({ where: { userId_leaveTypeId_year: { userId: user.id, leaveTypeId: t.id, year } } });
+  let credited = row?.credited ?? 0;
+  const used = row?.used ?? 0;
+  if (!row && t.carryForward) {
+    const prev = await db.leaveBalance.findUnique({ where: { userId_leaveTypeId_year: { userId: user.id, leaveTypeId: t.id, year: year - 1 } } });
+    if (prev) {
+      const prevPending = (await db.leaveRequest.aggregate({ where: { userId: user.id, leaveTypeId: t.id, status: "PENDING", fromDate: { startsWith: String(year - 1) } }, _sum: { days: true } }))._sum.days ?? 0;
+      credited = Math.max(0, prev.credited - prev.used - prevPending);
+      if (t.maxBalance > 0) credited = Math.min(credited, t.maxBalance);
+      const carryMax = parsePolicy(t.policy).resetCarryMax;
+      if (carryMax > 0) credited = Math.min(credited, carryMax);
+    }
+  }
+  if (t.quarterlyCredit > 0) {
+    const p = parsePolicy(t.policy);
+    if (applicable(p, user)) {
+      const done = new Set((await db.leaveCredit.findMany({ where: { userId: user.id, leaveTypeId: t.id, year }, select: { quarter: true } })).map((c) => c.quarter));
+      for (let q = 1; q <= quarterOf(fromDate); q++) {
+        if (done.has(q) || entitledSince(p, user.joinDate) > new Date(Date.UTC(year, q * 3, 0, 23, 59, 59))) continue;
+        credited += t.quarterlyCredit;
+        if (t.maxBalance > 0) credited = Math.min(credited, t.maxBalance + used);
+      }
+    }
+  }
+  return credited - used - pending;
 }

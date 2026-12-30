@@ -2,9 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { balancesFor, countLeaveDays } from "@/lib/leave";
+import { availableFor, countLeaveDays, halfOf } from "@/lib/leave";
 import { audit, notifyApprover } from "@/lib/notify";
-import { dateKey } from "@/lib/time";
+import { dateKey, fmtDate } from "@/lib/time";
 import { isAdmin } from "@/lib/roles";
 import { applicable, checkRequest, parsePolicy } from "@/lib/policy";
 import type { Result } from "./types";
@@ -30,16 +30,24 @@ export async function applyLeave(_: Result, fd: FormData): Promise<Result> {
   if (!type) return { error: "Choose a leave type." };
   const policy = parsePolicy(type.policy);
   if (!applicable(policy, user)) return { error: `${type.name} doesn't apply to ${onBehalf ? "this employee" : "you"}.` };
-  const days = await countLeaveDays(user, fromDate, toDate, session, policy.sandwich);
+  let days: number;
+  if (type.restrictedOnly) {
+    // A restricted holiday is one optional day: it must be on the calendar, and not a day the person is already off.
+    if (toDate !== fromDate || session !== "FULL") return { error: `${type.name} is taken for one full day at a time.` };
+    const rh = await db.holiday.findFirst({ where: { date: fromDate, classification: "RESTRICTED", OR: [{ locationId: null }, ...(user.locationId ? [{ locationId: user.locationId }] : [])] } });
+    if (!rh) return { error: `${fmtDate(fromDate)} isn't a restricted holiday. Pick one of the dates in the holiday calendar.` };
+    if ((await countLeaveDays(user, fromDate, fromDate, "FULL")) <= 0) return { error: `${rh.name} falls on a day you're already off, so there's no need to use a restricted holiday.` };
+    days = 1;
+  } else days = await countLeaveDays(user, fromDate, toDate, session, policy.sandwich);
   const ruleErr = checkRequest(policy, { fromDate, toDate, session, days, today: dateKey(), byAdmin: !!onBehalf });
   if (ruleErr) return { error: ruleErr };
   if (days <= 0) return { error: "Those dates are all holidays or weekly-offs." };
   const overlap = await db.leaveRequest.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] }, fromDate: { lte: toDate }, toDate: { gte: fromDate } } });
   if (overlap) return { error: "You already have a leave request covering some of these dates." };
   if (type.paid) {
-    const b = (await balancesFor(user.id, Number(fromDate.slice(0, 4)))).find((x) => x.type.id === type.id)!;
-    const available = b.available - b.pending;
-    if (days > available && policy.exceed === "BLOCK") return { error: `Insufficient ${type.name} balance: ${available} day(s) available, ${days} requested.` };
+    const available = await availableFor(user, type, fromDate);
+    if (type.restrictedOnly && days > available) return { error: `You've used your restricted holidays for ${halfOf(fromDate).label} (${type.halfYearlyCredit} per half-year).` };
+    if (days > available && policy.exceed === "BLOCK") return { error: `Insufficient ${type.name} balance: ${Math.max(0, available)} day(s) available on ${fmtDate(fromDate)}, ${days} requested.` };
   }
   const r = await db.leaveRequest.create({ data: { userId: user.id, leaveTypeId: type.id, fromDate, toDate, session, days, reason: reason.slice(0, 1000) } });
   await audit(me, "create", "LeaveRequest", r.id, `${type.code} ${fromDate}..${toDate}${onBehalf ? ` for ${user.name}` : ""}`);

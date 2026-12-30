@@ -8,6 +8,7 @@ import { applyLeave } from "@/app/actions/leave";
 import { adjustBalance, hrAddExit, mapShift, startOnboardingFor } from "@/app/actions/ops";
 import { Check, Field, Row } from "@/components/fields";
 import { LeaveFields } from "@/components/leave-fields";
+import { upcomingRestricted } from "@/lib/rh-dates";
 import { ActionButton, FormModal } from "@/components/request-bits";
 import { Avatar, Card, Empty, PageHeader, Status } from "@/components/ui";
 
@@ -50,7 +51,7 @@ export default async function UserOps({ searchParams }: { searchParams: Promise<
             <div className="grid gap-2 sm:grid-cols-2">
               <FormModal label="Apply leave on behalf" title={`Apply leave for ${u.name}`} action={applyLeave} className="btn-ghost justify-start" icon={<CalendarPlus size={16} />}>
                 <input type="hidden" name="userId" value={u.id} />
-                <LeaveFields today={today} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available - b.pending }))} />
+                <LeaveFields today={today} rhDates={await upcomingRestricted(today, u.locationId)} types={balances.map((b) => ({ id: b.type.id, name: b.type.name, available: b.available - b.pending, restricted: b.type.restrictedOnly, note: "half" in b ? b.half : undefined }))} />
                 <Check name="approveNow" label="Approve immediately" defaultChecked />
               </FormModal>
               <FormModal label="Adjust leave balance" title={`Adjust balance — ${u.name}`} action={adjustBalance} className="btn-ghost justify-start" icon={<Scale size={16} />} submitLabel="Adjust">

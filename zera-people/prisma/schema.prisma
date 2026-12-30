@@ -209,6 +209,8 @@ model LeaveType {
   carryForward    Boolean        @default(true)
   paid            Boolean        @default(true)
   isCompOff       Boolean        @default(false) // balance comes from approved comp-off requests
+  halfYearlyCredit Float         @default(0) // credited on 1 Jan and 1 Jul; unused credit lapses at the half-year end
+  restrictedOnly  Boolean        @default(false) // can only be taken on a restricted-holiday date, one day per request
   active          Boolean        @default(true)
   balances        LeaveBalance[]
   credits         LeaveCredit[]

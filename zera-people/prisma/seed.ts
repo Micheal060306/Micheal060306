@@ -67,6 +67,7 @@ async function main() {
     { name: "Earned Leave", code: "EL", color: "#D99A00", quarterlyCredit: 3, maxBalance: 30, carryForward: true },
     { name: "Compensatory Off", code: "CO", color: "#10B981", isCompOff: true, carryForward: false },
     { name: "Loss of Pay", code: "LOP", color: "#6B6880", paid: false, carryForward: false },
+    { name: "Restricted Holiday", code: "RH", color: "#14B8A6", halfYearlyCredit: 2, restrictedOnly: true, carryForward: false, policy: JSON.stringify({ prorate: false, allowHalfDay: false, pastDays: 30 }) },
   ] });
 
   const holidays: [string, string, string?][] = [
@@ -74,7 +75,7 @@ async function main() {
     ["04-14", "Tamil New Year"], ["05-01", "May Day"], ["08-15", "Independence Day"], ["09-14", "Vinayakar Chathurthi", "RESTRICTED"], ["10-02", "Gandhi Jayanti"],
     ["11-08", "Deepavali"], ["12-25", "Christmas"],
   ];
-  for (const y of [year, year + 1]) await db.holiday.createMany({ data: holidays.map(([d, name, c]) => ({ date: `${y}-${d}`, name, classification: c ?? "HOLIDAY" })) });
+  for (const y of [year]) await db.holiday.createMany({ data: holidays.map(([d, name, c]) => ({ date: `${y}-${d}`, name, classification: c ?? "HOLIDAY" })) });
   await db.holiday.create({ data: { date: `${year}-12-19`, name: "Coimbatore Day (local)", locationId: coimbatore.id } });
 
   const projects: { id: string }[] = [];

@@ -66,7 +66,7 @@ export function ActionButton({ action, label, confirmText, className = "btn-ghos
 }) {
   const [p, start] = useTransition();
   return (
-    <button disabled={p} className={className} onClick={() => (!confirmText || confirm(confirmText)) && start(async () => { await action(); })}>
+    <button disabled={p} className={className} onClick={() => (!confirmText || confirm(confirmText)) && start(async () => { const r = (await action()) as { error?: string } | undefined; if (r && typeof r === "object" && r.error) alert(r.error); })}>
       {icon}{p ? "…" : label}
     </button>
   );
