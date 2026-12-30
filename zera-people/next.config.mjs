@@ -13,7 +13,7 @@ const CSP = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com", // the service worker fetches the fonts
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-src 'none'",
