@@ -12,22 +12,32 @@ import { audit, notifyApprover } from "@/lib/notify";
 import type { Result } from "./types";
 
 type Loc = { lat: number; lng: number; accuracy: number };
+/** Location is for reference only: check-in/out never fails for lack of it; we keep the reason instead. */
+type LocInput = { loc: Loc | null; locNote?: string };
 export type PlanRow = { startTime: string; endTime: string; projectId: string | null; task: string };
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const D = /^\d{4}-\d{2}-\d{2}$/;
-const validLoc = (l: Loc) => Number.isFinite(l.lat) && Number.isFinite(l.lng) && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180;
+const validLoc = (l: Loc | null): l is Loc => !!l && Number.isFinite(l.lat) && Number.isFinite(l.lng) && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180;
+function locFields(input: LocInput, office: { lat: number | null; lng: number | null } | null) {
+  const l = validLoc(input.loc) ? input.loc : null;
+  return {
+    lat: l?.lat ?? null, lng: l?.lng ?? null,
+    accuracy: l && Number.isFinite(l.accuracy) ? Math.round(l.accuracy) : null,
+    distance: l ? distanceFrom(office, l) : null,
+    note: l ? null : String(input.locNote || "Location not available").slice(0, 160),
+  };
+}
 
 /** Distance from the employee's work location, for reference only. */
 function distanceFrom(loc: { lat: number | null; lng: number | null } | null, l: Loc) {
   return loc?.lat != null && loc.lng != null ? Math.round(distanceM(l.lat, l.lng, loc.lat, loc.lng)) : null;
 }
 
-export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[] }) {
+export async function checkIn(input: { selfie: string; plan: PlanRow[] } & LocInput) {
   const user = await requireUser();
   const today = dateKey();
   if (!input.selfie) return { error: "A selfie is required to check in." };
-  if (!validLoc(input.loc)) return { error: "Location is required to check in." };
   const plan = input.plan.filter((p) => p.task.trim());
   if (plan.length === 0) return { error: "Add at least one task to today's plan." };
   for (const p of plan) if (!HM.test(p.startTime) || !HM.test(p.endTime) || p.endTime <= p.startTime) return { error: `Invalid time range ${p.startTime}–${p.endTime}` };
@@ -45,7 +55,7 @@ export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[]
   const att = await db.attendance.create({
     data: {
       userId: user.id, date: today, checkInAt: now, checkInSelfie: await saveDataUrl(input.selfie, `selfies/${today}`, user.id),
-      checkInLat: input.loc.lat, checkInLng: input.loc.lng, checkInAccuracy: input.loc.accuracy, checkInDistanceM: distanceFrom(user.location, input.loc),
+      ...(({ lat, lng, accuracy, distance, note }) => ({ checkInLat: lat, checkInLng: lng, checkInAccuracy: accuracy, checkInDistanceM: distance, checkInLocNote: note }))(locFields(input, user.location)),
       source: /Mobi|Android|iPhone/i.test(ua) ? "MOBILE" : "WEB", status: late ? "LATE" : "PRESENT",
     },
   });
@@ -60,14 +70,13 @@ export async function checkIn(input: { selfie: string; loc: Loc; plan: PlanRow[]
   return { ok: true, late };
 }
 
-export async function checkOut(input: { selfie: string; loc: Loc; note: string; updates: { id: string; status: string; remark: string }[] }) {
+export async function checkOut(input: { selfie: string; note: string; updates: { id: string; status: string; remark: string }[] } & LocInput) {
   const user = await requireUser();
   const today = dateKey();
   const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } });
   if (!att) return { error: "You have not checked in today." };
   if (att.checkOutAt) return { error: "You have already checked out today." };
   if (!input.selfie) return { error: "A selfie is required to check out." };
-  if (!validLoc(input.loc)) return { error: "Location is required to check out." };
   const shift = await shiftFor(user);
   const now = new Date();
   const worked = Math.round((now.getTime() - att.checkInAt.getTime()) / 60000);
@@ -75,7 +84,7 @@ export async function checkOut(input: { selfie: string; loc: Loc; note: string; 
     where: { id: att.id },
     data: {
       checkOutAt: now, checkOutSelfie: await saveDataUrl(input.selfie, `selfies/${today}`, user.id),
-      checkOutLat: input.loc.lat, checkOutLng: input.loc.lng, checkOutAccuracy: input.loc.accuracy, checkOutDistanceM: distanceFrom(user.location, input.loc),
+      ...(({ lat, lng, accuracy, distance, note }) => ({ checkOutLat: lat, checkOutLng: lng, checkOutAccuracy: accuracy, checkOutDistanceM: distance, checkOutLocNote: note }))(locFields(input, user.location)),
       checkOutNote: (input.note || "").slice(0, 500), workMinutes: worked, status: worked < shift.halfDayMinutes ? "HALF_DAY" : att.status,
     },
   });

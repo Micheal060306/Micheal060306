@@ -142,6 +142,7 @@ model Attendance {
   checkInLng      Float?
   checkInAccuracy Float?
   checkInDistanceM Float?
+  checkInLocNote  String? @db.VarChar(160) // why no location was saved (reference only)
 
   checkOutAt        DateTime?
   checkOutSelfie    String? @db.Text
@@ -149,6 +150,7 @@ model Attendance {
   checkOutLng       Float?
   checkOutAccuracy  Float?
   checkOutDistanceM Float?
+  checkOutLocNote   String? @db.VarChar(160)
   checkOutNote      String @db.Text @default(dbgenerated("('')"))
 
   source      String @default("WEB") // WEB | MOBILE | REGULARIZATION

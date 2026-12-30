@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, MapPin } from "lucide-react";
+import { Download, MapPin, MapPinOff } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mapsLink } from "@/lib/geo";
@@ -32,8 +32,8 @@ export default async function AttendanceLog({ searchParams }: { searchParams: Pr
             return (
               <tr key={u.id}>
                 <td><div className="flex items-center gap-3"><Avatar name={u.name} photo={u.photo} size={30} /><div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.empCode} · {u.department?.name ?? "—"}</div></div></div></td>
-                <td>{a ? <div className="flex items-center gap-2">{a.checkInSelfie && <SelfieThumb k={a.checkInSelfie} size={28} />}{fmtTime(a.checkInAt)}{a.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={13} /></a>}</div> : "—"}</td>
-                <td>{a?.checkOutAt ? <div className="flex items-center gap-2">{a.checkOutSelfie && <SelfieThumb k={a.checkOutSelfie} size={28} />}{fmtTime(a.checkOutAt)}{a.checkOutLat != null && <a href={mapsLink(a.checkOutLat, a.checkOutLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-out location"><MapPin size={13} /></a>}</div> : "—"}</td>
+                <td>{a ? <div className="flex items-center gap-2">{a.checkInSelfie && <SelfieThumb k={a.checkInSelfie} size={28} />}{fmtTime(a.checkInAt)}{a.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={13} /></a>}{a.checkInLocNote && a.checkInLat == null && <span title={`No location: ${a.checkInLocNote}`} className="text-amber-500"><MapPinOff size={13} aria-label={`No location: ${a.checkInLocNote}`} /></span>}</div> : "—"}</td>
+                <td>{a?.checkOutAt ? <div className="flex items-center gap-2">{a.checkOutSelfie && <SelfieThumb k={a.checkOutSelfie} size={28} />}{fmtTime(a.checkOutAt)}{a.checkOutLat != null && <a href={mapsLink(a.checkOutLat, a.checkOutLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-out location"><MapPin size={13} /></a>}{a.checkOutLocNote && a.checkOutLat == null && <span title={`No location: ${a.checkOutLocNote}`} className="text-amber-500"><MapPinOff size={13} aria-label={`No location: ${a.checkOutLocNote}`} /></span>}</div> : "—"}</td>
                 <td>{a?.checkOutAt ? fmtDuration(a.workMinutes) : "—"}</td>
                 <td className="text-xs text-muted">{a?.source.toLowerCase() ?? ""}</td>
                 <td className="max-w-48 truncate text-xs text-muted">{a?.checkOutNote}</td>

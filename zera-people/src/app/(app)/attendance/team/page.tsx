@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { MapPin, MapPinOff } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mapsLink } from "@/lib/geo";
@@ -40,7 +40,7 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
                     {a?.checkInSelfie ? <SelfieThumb k={a.checkInSelfie} size={36} /> : <Avatar name={u.name} photo={u.photo} size={36} />}
                     <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{u.name}</div>
                       <div className="truncate text-[11px] text-muted">{a ? `${fmtTime(a.checkInAt)}${a.checkOutAt ? ` – ${fmtTime(a.checkOutAt)}` : ""} · ${a.source.toLowerCase()}${a.status === "LATE" ? " · late" : a.status === "ABSENT" ? " · no check-out" : ""}` : l ? l.leaveType.name : u.designation}</div></div>
-                    {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Location"><MapPin size={14} /></a>}
+                    {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Location"><MapPin size={14} /></a>}{a?.checkInLocNote && a.checkInLat == null && <span title={`No location: ${a.checkInLocNote}`} className="text-amber-500"><MapPinOff size={14} aria-label={`No location: ${a.checkInLocNote}`} /></span>}
                   </div>
                 );
               })}

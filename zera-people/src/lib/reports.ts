@@ -32,7 +32,7 @@ export async function runReport(me: Me, key: string, from: string, to: string): 
     case "attendance": {
       const a = await db.attendance.findMany({ where: { ...uw, date: range }, include: { user: true }, orderBy: [{ date: "asc" }, { user: { name: "asc" } }] });
       return { columns: ["Date", "Employee ID", "Name", "Check-in", "Check-out", "Hours", "Status", "Source", "Check-in location (reference)"],
-        rows: a.map((x) => [x.date, x.user.empCode, x.user.name, fmtTime(x.checkInAt), x.checkOutAt ? fmtTime(x.checkOutAt) : "", minToHm(x.workMinutes), x.status, x.source, x.checkInLat != null ? `${x.checkInLat.toFixed(5)},${x.checkInLng!.toFixed(5)}` : ""]) };
+        rows: a.map((x) => [x.date, x.user.empCode, x.user.name, fmtTime(x.checkInAt), x.checkOutAt ? fmtTime(x.checkOutAt) : "", minToHm(x.workMinutes), x.status, x.source, x.checkInLat != null ? `${x.checkInLat.toFixed(5)},${x.checkInLng!.toFixed(5)}` : x.checkInLocNote ? `Not saved: ${x.checkInLocNote}` : ""]) };
     }
     case "regularization": {
       const a = await db.regularization.findMany({ where: { ...uw, date: range }, include: { user: true }, orderBy: { date: "asc" } });

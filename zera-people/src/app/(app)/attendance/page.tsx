@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, MapPinOff } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { dayStatuses } from "@/lib/attendance";
 import { mapsLink } from "@/lib/geo";
@@ -70,7 +70,7 @@ export default async function AttendanceSummary({ searchParams }: { searchParams
                 </div>
                 <div className="flex items-center justify-end gap-2">
                   {a?.checkInSelfie && <SelfieThumb k={a.checkInSelfie} size={26} />}
-                  {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={15} /></a>}
+                  {a?.checkInLat != null && <a href={mapsLink(a.checkInLat, a.checkInLng!)} target="_blank" rel="noreferrer" className="text-muted hover:text-brand-500" aria-label="Check-in location"><MapPin size={15} /></a>}{a?.checkInLocNote && a.checkInLat == null && <span title={`No location: ${a.checkInLocNote}`} className="text-amber-500"><MapPinOff size={15} aria-label={`No location: ${a.checkInLocNote}`} /></span>}
                   <span className="w-20 whitespace-nowrap text-right text-sm font-semibold">{a ? (a.checkOutAt ? fmtDuration(a.workMinutes) : a.status === "ABSENT" ? "0h" : "In") : "—"}</span>
                   {a && <Status s={a.status} />}
                 </div>

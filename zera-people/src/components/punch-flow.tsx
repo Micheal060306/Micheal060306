@@ -1,15 +1,14 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Check, ChevronLeft, ChevronRight, Loader2, MapPin, Plus, RefreshCw, Trash2, X, ClipboardList, Keyboard, LayoutList } from "lucide-react";
+import { Camera, Check, ChevronLeft, ChevronRight, Loader2, Plus, RefreshCw, Trash2, X, ClipboardList, Keyboard, LayoutList } from "lucide-react";
 import { checkIn, checkOut, type PlanRow } from "@/app/actions/attendance";
-import { distanceM } from "@/lib/geo";
+import { FAIL_NOTE, LocationStep, useGeo } from "./location-step";
 import { cx } from "./ui";
 
 type Office = { name: string; lat: number | null; lng: number | null } | null;
 type Project = { id: string; name: string; color: string };
 type Entry = { id: string; startTime: string; endTime: string; task: string; project: string | null; status: string; remark: string };
-type Loc = { lat: number; lng: number; accuracy: number };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const toMin = (hm: string) => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
@@ -45,17 +44,6 @@ function parseManual(text: string, start: string, end: string): PlanRow[] {
   return timed.sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
-async function getLocation(): Promise<Loc> {
-  if (!("geolocation" in navigator)) throw new Error("This browser doesn't support location.");
-  return new Promise((res, rej) =>
-    navigator.geolocation.getCurrentPosition(
-      (p) => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
-      (e) => rej(new Error(e.code === 1 ? "Location permission was denied. Allow location access in your browser settings and try again." : "Couldn't get your location. Move near a window or turn on GPS and retry.")),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
-    ),
-  );
-}
-
 export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries, onClose, onSuccess }: {
   mode: "in" | "out"; office: Office; projects: Project[]; shift: { start: string; end: string }; slotMinutes: number;
   entries: Entry[]; onClose: () => void; onSuccess?: (mode: "in" | "out") => void;
@@ -63,9 +51,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
   const router = useRouter();
   const steps = mode === "in" ? ["Location", "Selfie", "Plan your day"] : ["Location", "Selfie", "Close your day"];
   const [step, setStep] = useState(0);
-  const [loc, setLoc] = useState<Loc | null>(null);
-  const [locErr, setLocErr] = useState("");
-  const [locBusy, setLocBusy] = useState(false);
+  const geo = useGeo();
   const [selfie, setSelfie] = useState("");
   const [planMode, setPlanMode] = useState<"slots" | "manual">("slots");
   const [rows, setRows] = useState<PlanRow[]>(() => buildSlots(shift.start, shift.end, slotMinutes));
@@ -75,21 +61,13 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
-  const distance = useMemo(() => (loc && office?.lat != null && office.lng != null ? Math.round(distanceM(loc.lat, loc.lng, office.lat!, office.lng!)) : null), [loc, office]);
-
-  const locate = useCallback(async () => {
-    setLocBusy(true); setLocErr("");
-    try { setLoc(await getLocation()); } catch (e) { setLocErr((e as Error).message); }
-    setLocBusy(false);
-  }, []);
-  useEffect(() => { locate(); }, [locate]);
-
   const plan = planMode === "slots" ? rows.filter((r) => r.task.trim()) : parseManual(manual, shift.start, shift.end);
 
   async function submit() {
-    if (!loc || !selfie) return;
+    if (!selfie) return;
     setBusy(true); setError("");
-    const res = mode === "in" ? await checkIn({ selfie, loc, plan }) : await checkOut({ selfie, loc, note, updates });
+    const loc = geo.loc, locNote = loc ? undefined : FAIL_NOTE[geo.fail ?? "skipped"];
+    const res = mode === "in" ? await checkIn({ selfie, loc, locNote, plan }) : await checkOut({ selfie, loc, locNote, note, updates });
     setBusy(false);
     if ("error" in res && res.error) { setError(res.error); return; }
     router.refresh();
@@ -97,7 +75,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
     onSuccess?.(mode);
   }
 
-  const canNext = step === 0 ? !!loc : step === 1 ? !!selfie : mode === "in" ? plan.length > 0 : true;
+  const canNext = step === 0 ? !geo.busy : step === 1 ? !!selfie : mode === "in" ? plan.length > 0 : true;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === "in" ? "Check in" : "Check out"}>
@@ -119,33 +97,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
         </ol>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {step === 0 && (
-            <div className="space-y-4">
-              <div className="flex items-start gap-4 rounded-2xl border border-line p-4">
-                <span className={cx("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", loc ? "bg-emerald-50 text-emerald-600" : "bg-brand-50 text-brand-500")}>
-                  {locBusy ? <Loader2 className="animate-spin" size={22} /> : <MapPin size={22} />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  {locBusy && <div className="font-semibold">Getting your location…</div>}
-                  {!locBusy && loc && (
-                    <>
-                      <div className="font-semibold">Location captured</div>
-                      <div className="mt-0.5 text-sm text-muted">{loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} · accuracy ±{loc.accuracy} m</div>
-                      <a className="mt-1 inline-block text-sm font-semibold text-brand-500 hover:underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`}>View on map</a>
-                    </>
-                  )}
-                  {!locBusy && locErr && <div className="text-sm text-red-600">{locErr}</div>}
-                </div>
-                <button onClick={locate} disabled={locBusy} className="btn-ghost btn-sm"><RefreshCw size={14} /> Retry</button>
-              </div>
-              {loc && (
-                <div className="rounded-2xl bg-canvas p-4 text-sm text-muted">
-                  Your location is saved with this {mode === "in" ? "check-in" : "check-out"} for reference.
-                  {office && distance != null && <> About <b className="text-ink">{distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${distance} m`}</b> from {office.name}.</>}
-                </div>
-              )}
-            </div>
-          )}
+          {step === 0 && <LocationStep geo={geo} mode={mode} office={office} />}
 
           {step === 1 && <SelfieCapture value={selfie} onChange={setSelfie} />}
 
