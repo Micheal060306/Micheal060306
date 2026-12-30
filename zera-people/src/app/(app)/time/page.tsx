@@ -5,8 +5,9 @@ import { timeOptions } from "@/lib/timeopts";
 import { addDays, dateKey, eachDay, fmtDate, fmtDuration, weekday } from "@/lib/time";
 import { LogRowActions, LogTimeButton, TimerBar } from "@/components/time-tracker";
 import { Badge, Card, PageHeader } from "@/components/ui";
+import { workTypeLabel } from "@/lib/work-plan";
 
-const ST: Record<string, ["green" | "sun" | "red" | "gray" | "brand", string]> = { DONE: ["green", "Done"], PARTIAL: ["sun", "Partial"], NOT_DONE: ["red", "Not done"], PLANNED: ["brand", "Planned"] };
+const ST: Record<string, ["green" | "sun" | "red" | "gray" | "brand", string]> = { DONE: ["green", "Done"], IN_PROGRESS: ["sun", "In progress"], PARTIAL: ["sun", "In progress"], NOT_DONE: ["red", "Not done"], DROPPED: ["gray", "Dropped"], PLANNED: ["brand", "Awaiting check-out"] };
 
 export default async function TimeLogs({ searchParams }: { searchParams: Promise<{ week?: string; log?: string }> }) {
   const me = await requireUser();
@@ -39,10 +40,10 @@ export default async function TimeLogs({ searchParams }: { searchParams: Promise
                 {items.map((l) => (
                   <tr key={l.id}>
                     <td className="w-32 whitespace-nowrap text-muted">{l.startTime ? `${l.startTime}–${l.endTime}` : "—"}</td>
-                    <td><div className="font-medium">{l.task}</div><div className="text-xs text-muted">{l.project ? <span style={{ color: l.project.color }}>● </span> : null}{l.project?.name ?? "No project"}{l.job ? ` › ${l.job.name}` : ""}{l.remark ? ` · ${l.remark}` : ""}</div></td>
+                    <td><div className="font-medium">{l.task}</div><div className="text-xs text-muted">{l.project ? <span style={{ color: l.project.color }}>● </span> : null}{l.project?.name ?? "No project"}{l.job ? ` › ${l.job.name}` : ""}{l.category ? ` · ${workTypeLabel(l.category)}` : ""}{l.remark ? ` · ${l.remark}` : ""}</div></td>
                     <td className="w-24"><Badge tone={ST[l.status]?.[0] ?? "gray"}>{ST[l.status]?.[1] ?? l.status}</Badge></td>
                     <td className="w-28 whitespace-nowrap text-xs">{l.billable ? <span className="text-emerald-600">Billable</span> : <span className="text-muted">Non-billable</span>}</td>
-                    <td className="w-24 whitespace-nowrap text-right font-semibold">{fmtDuration(l.minutes)}</td>
+                    <td className="w-24 whitespace-nowrap text-right font-semibold">{fmtDuration(l.minutes)}{l.planned && l.plannedMinutes > 0 && <div className="text-[11px] font-normal text-muted">planned {fmtDuration(l.plannedMinutes)}</div>}</td>
                     <td className="w-28">{l.timesheetId ? <span className="text-xs text-muted">In timesheet</span> : <LogRowActions log={{ ...l }} projects={projects} jobs={jobs} today={today} />}</td>
                   </tr>
                 ))}

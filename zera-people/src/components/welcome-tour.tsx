@@ -20,7 +20,7 @@ export function WelcomeTour({ firstName, orgName, admin, shift }: { firstName: s
     { icon: <Camera size={30} />, title: "Check in with a selfie",
       body: `Tap Check-in on Home and take a quick selfie. Your location is saved for reference only. Your shift is ${shift}. Remember to check out: a day with no check-out is marked absent.` },
     { icon: <ClipboardList size={30} />, title: "Plan your day",
-      body: "When you check in, plan your day hour by hour. At check-out, mark what got done. It becomes your timesheet automatically." },
+      body: "When you check in, list the work you plan to do today with a project, priority and planned time. At check-out, mark each item done, in progress, not done or dropped. The time you confirm becomes your timesheet." },
     { icon: <CalendarDays size={30} />, title: "Leave and requests",
       body: "Apply for leave, regularize a missed punch, ask for hourly permission or request an HR letter. Leave is credited every quarter, and you're notified when a request is decided." },
     { icon: <Smartphone size={30} />, title: "Put it on your phone",

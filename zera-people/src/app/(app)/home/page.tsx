@@ -5,12 +5,13 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { ensureQuartersCredited } from "@/lib/leave";
 import { dayStatuses } from "@/lib/attendance";
-import { shiftFor } from "@/lib/shift";
+import { dayWeight, shiftFor, shiftMinutes } from "@/lib/shift";
 import { wallPosts } from "@/lib/wall";
 import { mapsLink } from "@/lib/geo";
 import { addDays, dateKey, fmtDate, fmtDuration, fmtTime, weekday } from "@/lib/time";
 import { PunchCard, ShiftCountdown } from "@/components/punch-card";
 import { Wall } from "@/components/wall";
+import { TodayPlan } from "@/components/work-plan";
 import { InstallBanner } from "@/components/install-app";
 import { SetupReminder } from "@/components/setup-guide";
 import { setupGuide } from "@/lib/setup-guide";
@@ -28,7 +29,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const [s, shift, att, logs, projects, week, manager, deptMembers] = await Promise.all([
     getSettings(), shiftFor(user),
     db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
-    db.timeLog.findMany({ where: { userId: user.id, date: today }, include: { project: true }, orderBy: { startTime: "asc" } }),
+    db.timeLog.findMany({ where: { userId: user.id, date: today }, include: { project: true }, orderBy: { createdAt: "asc" } }),
     db.project.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" } }),
     dayStatuses(user, monday, addDays(monday, 6)),
     user.managerId ? db.user.findUnique({ where: { id: user.managerId }, include: { attendance: { where: { date: today } } } }) : null,
@@ -39,6 +40,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const status = (a?: { checkOutAt: Date | null }[]) => (!a?.length ? "Yet to check-in" : a[0].checkOutAt ? "Checked out" : "In");
   const planned = logs.filter((l) => l.planned);
+  // Daily target: the shift's length (half on a half-day Saturday; a full day when working on a day off).
+  const w = dayWeight(today, shift);
+  const meta = { department: user.department?.name ?? "", role: user.designation, date: today, target: Math.round(shiftMinutes(shift) * (w || 1)) };
+  const projOpts = projects.map((p) => ({ id: p.id, name: p.name, color: p.color }));
+  const toItem = (e: (typeof logs)[number]) => ({ id: e.id, projectId: e.projectId, category: e.category, task: e.task, description: e.description, priority: e.priority,
+    minutes: e.planned ? e.plannedMinutes : e.minutes, status: e.status, remark: e.remark, actual: e.minutes, planned: e.planned });
   const guide = isAdmin(user) ? await setupGuide() : null;
 
   return (
@@ -55,9 +62,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           mapUrl={att?.checkInLat != null ? mapsLink(att.checkInLat, att.checkInLng!) : undefined}
           flow={{
             office: user.location ? { name: user.location.name, lat: user.location.lat, lng: user.location.lng } : null,
-            projects: projects.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-            shift: { start: shift.start, end: shift.end }, slotMinutes: Number(s.slotMinutes),
-            entries: planned.map((e) => ({ id: e.id, startTime: e.startTime, endTime: e.endTime, task: e.task, project: e.project?.name ?? null, status: e.status, remark: e.remark })),
+            projects: projOpts, meta, items: planned.map(toItem),
           }}
         />
         {manager && (
@@ -125,20 +130,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               </div>
             </Card>
 
-            <Card title={<span className="flex items-center gap-2"><ClipboardList size={17} className="text-brand-500" /> Today&apos;s plan</span>} action={<Link href="/time" className="text-sm font-semibold text-brand-500 hover:underline">Time Logs</Link>} pad={false}>
-              {logs.length === 0 ? <Empty title="No plan yet" hint="Your day plan opens when you check in." /> : (
-                <ul className="divide-y divide-line">
-                  {logs.map((e) => (
-                    <li key={e.id} className="flex items-center gap-4 px-5 py-3">
-                      <span className="w-24 shrink-0 font-mono text-xs text-muted">{e.startTime ? `${e.startTime}–${e.endTime || "…"}` : `${Math.round(e.minutes / 6) / 10} h`}</span>
-                      {e.project && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: e.project.color }} />}
-                      <span className="flex-1 text-sm">{e.task}{e.project && <span className="ml-2 text-xs text-muted">{e.project.name}</span>}</span>
-                      <Status s={e.status} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+            <TodayPlan meta={meta} projects={projOpts} items={logs.filter((l) => l.planned || (att?.checkOutAt && l.createdAt >= att.checkInAt)).map(toItem)} editable={!!att && !att.checkOutAt} checkedOut={!!att?.checkOutAt} />
+            <div className="text-right"><Link href="/time" className="text-sm font-semibold text-brand-500 hover:underline">All time logs →</Link></div>
           </>
         )}
       </div>

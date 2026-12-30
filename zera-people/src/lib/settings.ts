@@ -4,8 +4,8 @@ export const DEFAULT_SETTINGS = {
   orgName: "Zeralytics",
   website: "",
   permissionLimitMinutes: "120", // hourly permission allowed per month
-  slotMinutes: "60",
-  absentOnMissedCheckout: "1", // a day with no check-out is marked absent after it ends // timesheet slot length in the check-in day plan
+  slotMinutes: "60", // no longer used (the check-in plan is work items, not time slots)
+  absentOnMissedCheckout: "1", // a day with no check-out is marked absent after it ends
   // Organization setup
   orgType: "Private Limited", contactPerson: "", contactPhone: "", contactEmail: "", orgAddress: "", licenceCount: "25",
   // Attendance methods and check-in policy

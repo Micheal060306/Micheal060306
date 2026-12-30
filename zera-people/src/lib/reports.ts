@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { priorityLabel, statusLabel as workStatusLabel, workTypeLabel } from "./work-plan";
 import { balancesFor } from "./leave";
 import { isAdmin } from "./roles";
 import { dateKey, fmtTime, minToHm } from "./time";
@@ -55,8 +56,10 @@ export async function runReport(me: Me, key: string, from: string, to: string): 
     }
     case "time-logs": {
       const a = await db.timeLog.findMany({ where: { ...uw, date: range, timerStartedAt: null }, include: { user: true, project: true, job: true }, orderBy: [{ date: "asc" }, { startTime: "asc" }] });
-      return { columns: ["Date", "Employee ID", "Name", "Project", "Job", "Work item", "Start", "End", "Hours", "Billable", "Status"],
-        rows: a.map((x) => [x.date, x.user.empCode, x.user.name, x.project?.name ?? "", x.job?.name ?? "", x.task, x.startTime, x.endTime, (x.minutes / 60).toFixed(2), x.billable ? "Yes" : "No", x.status]) };
+      return { columns: ["Date", "Employee ID", "Name", "Project", "Job", "Work type", "Work item", "Description", "Priority", "From plan", "Planned hours", "Actual hours", "Status", "Note", "Billable"],
+        rows: a.map((x) => [x.date, x.user.empCode, x.user.name, x.project?.name ?? (x.planned ? "General" : ""), x.job?.name ?? "", workTypeLabel(x.category), x.task, x.description,
+          x.planned ? priorityLabel(x.priority) : "", x.planned ? "Yes" : "No", x.planned ? (x.plannedMinutes / 60).toFixed(2) : "", (x.minutes / 60).toFixed(2),
+          x.status === "PLANNED" ? "Not confirmed (no check-out)" : workStatusLabel(x.status), x.remark, x.billable ? "Yes" : "No"]) };
     }
     case "headcount": {
       const u = await db.user.findMany({ where: { active: true }, include: { department: true, location: true } });

@@ -48,13 +48,13 @@ export function Badge({ tone = "gray", children }: { tone?: Tone; children: Reac
 export const statusTone: Record<string, Tone> = {
   PRESENT: "green", LATE: "sun", HALF_DAY: "blue", ABSENT: "red", LEAVE: "brand", HOLIDAY: "gray", WEEKOFF: "gray",
   PENDING: "sun", APPROVED: "green", REJECTED: "red", CANCELLED: "gray",
-  PLANNED: "gray", DONE: "green", PARTIAL: "sun", NOT_DONE: "red", WITHDRAWN: "gray", COMPLETED: "green", OPEN: "blue", IN_PROGRESS: "sun",
+  PLANNED: "gray", DONE: "green", PARTIAL: "sun", NOT_DONE: "red", DROPPED: "gray", WITHDRAWN: "gray", COMPLETED: "green", OPEN: "blue", IN_PROGRESS: "sun",
   NOT_STARTED: "gray", ACTIVE: "green", ON_HOLD: "sun", HIGH: "red", MEDIUM: "sun", LOW: "gray", UPCOMING: "gray",
 };
 export const statusLabel: Record<string, string> = {
   PRESENT: "Present", LATE: "Late", HALF_DAY: "Half day", ABSENT: "Absent", LEAVE: "On leave", HOLIDAY: "Holiday", WEEKOFF: "Weekly off",
   PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled",
-  PLANNED: "Planned", DONE: "Done", PARTIAL: "Partial", NOT_DONE: "Not done", WITHDRAWN: "Withdrawn", COMPLETED: "Completed", OPEN: "Open",
+  PLANNED: "Planned", DONE: "Done", PARTIAL: "In progress", NOT_DONE: "Not done", DROPPED: "Dropped", WITHDRAWN: "Withdrawn", COMPLETED: "Completed", OPEN: "Open",
   IN_PROGRESS: "In progress", NOT_STARTED: "Not started", ACTIVE: "Active", ON_HOLD: "On hold", HIGH: "High", MEDIUM: "Medium", LOW: "Low", UPCOMING: "—",
 };
 export function Status({ s }: { s: string }) {

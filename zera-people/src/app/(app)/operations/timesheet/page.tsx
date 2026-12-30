@@ -10,7 +10,8 @@ export default async function TimesheetOps({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? sp.month! : dateKey().slice(0, 7);
   const [logs, sheets] = await Promise.all([
-    db.timeLog.findMany({ where: { date: { startsWith: month }, planned: false }, include: { user: true, project: true } }),
+    // Confirmed time only: plan items count once check-out records the time actually spent.
+    db.timeLog.findMany({ where: { date: { startsWith: month }, timerStartedAt: null, minutes: { gt: 0 } }, include: { user: true, project: true } }),
     db.timesheet.findMany({ where: { OR: [{ fromDate: { startsWith: month } }, { toDate: { startsWith: month } }] }, include: { user: true }, orderBy: { createdAt: "desc" } }),
   ]);
   const total = logs.reduce((a, l) => a + l.minutes, 0), billable = logs.filter((l) => l.billable).reduce((a, l) => a + l.minutes, 0);

@@ -1,73 +1,49 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Check, ChevronLeft, ChevronRight, Loader2, Plus, RefreshCw, Trash2, X, ClipboardList, Keyboard, LayoutList } from "lucide-react";
-import { checkIn, checkOut, type PlanRow } from "@/app/actions/attendance";
+import { Camera, Check, ChevronLeft, ChevronRight, Loader2, RefreshCw, X, ClipboardList } from "lucide-react";
+import { checkIn, checkOut } from "@/app/actions/attendance";
+import { OUTCOMES, type Outcome, type PlanItem } from "@/lib/work-plan";
 import { FAIL_NOTE, LocationStep, useGeo } from "./location-step";
+import { CheckoutReview, PlanBuilder, initialOutcomes, type Meta, type Proj, type SavedItem } from "./work-plan";
 import { cx } from "./ui";
 
 type Office = { name: string; lat: number | null; lng: number | null } | null;
-type Project = { id: string; name: string; color: string };
-type Entry = { id: string; startTime: string; endTime: string; task: string; project: string | null; status: string; remark: string };
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const toMin = (hm: string) => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
-const toHm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-const label12 = (hm: string) => { const [h, m] = hm.split(":").map(Number); return `${((h + 11) % 12) + 1}:${pad(m)}${h >= 12 ? "pm" : "am"}`; };
-
-function buildSlots(start: string, end: string, step: number): PlanRow[] {
-  const rows: PlanRow[] = [];
-  for (let t = toMin(start); t < toMin(end); t += step) {
-    rows.push({ startTime: toHm(t), endTime: toHm(Math.min(t + step, toMin(end))), projectId: null, task: "" });
+/** What still blocks check-out: an item with no outcome, a missing note, or a missing time. */
+function reviewProblem(items: SavedItem[], outcomes: Outcome[]) {
+  for (const it of items) {
+    const o = outcomes.find((x) => x.id === it.id);
+    const def = OUTCOMES.find((x) => x.id === o?.status);
+    if (!o || !def) return `Mark how “${it.task}” went.`;
+    if (def.note && !o.remark.trim()) return `Add a note for “${it.task}”.`;
+    if (def.id !== "NOT_DONE" && def.id !== "DROPPED" && !(o.minutes >= 5)) return `Enter the time spent on “${it.task}”.`;
   }
-  return rows;
+  return "";
 }
 
-/** "10:00-11:30 Client call" → timed row; bare lines are spread evenly across the shift. */
-function parseManual(text: string, start: string, end: string): PlanRow[] {
-  const lines = text.split("\n").map((l) => l.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "").trim()).filter(Boolean);
-  const timed: PlanRow[] = [], bare: string[] = [];
-  const re = /^(\d{1,2})[:.](\d{2})\s*(?:-|–|to)\s*(\d{1,2})[:.](\d{2})\s*[:\-–]?\s*(.+)$/i;
-  for (const l of lines) {
-    const m = re.exec(l);
-    if (m) timed.push({ startTime: `${pad(+m[1])}:${m[2]}`, endTime: `${pad(+m[3])}:${m[4]}`, projectId: null, task: m[5] });
-    else bare.push(l);
-  }
-  if (bare.length) {
-    const latest = timed.reduce((m, t) => Math.max(m, toMin(t.endTime)), toMin(start));
-    const s = latest < toMin(end) ? latest : toMin(start), e = toMin(end), each = Math.max(15, Math.floor((e - s) / bare.length / 15) * 15);
-    bare.forEach((task, i) => {
-      const a = s + i * each, b = i === bare.length - 1 ? e : Math.min(e, a + each);
-      if (a < e) timed.push({ startTime: toHm(a), endTime: toHm(b), projectId: null, task });
-    });
-  }
-  return timed.sort((a, b) => a.startTime.localeCompare(b.startTime));
-}
-
-export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries, onClose, onSuccess }: {
-  mode: "in" | "out"; office: Office; projects: Project[]; shift: { start: string; end: string }; slotMinutes: number;
-  entries: Entry[]; onClose: () => void; onSuccess?: (mode: "in" | "out") => void;
+export function PunchFlow({ mode, office, projects, meta, items, onClose, onSuccess }: {
+  mode: "in" | "out"; office: Office; projects: Proj[]; meta: Meta; items: SavedItem[]; onClose: () => void; onSuccess?: (mode: "in" | "out") => void;
 }) {
   const router = useRouter();
   const steps = mode === "in" ? ["Location", "Selfie", "Plan your day"] : ["Location", "Selfie", "Close your day"];
   const [step, setStep] = useState(0);
   const geo = useGeo();
   const [selfie, setSelfie] = useState("");
-  const [planMode, setPlanMode] = useState<"slots" | "manual">("slots");
-  const [rows, setRows] = useState<PlanRow[]>(() => buildSlots(shift.start, shift.end, slotMinutes));
-  const [manual, setManual] = useState("");
-  const [updates, setUpdates] = useState(() => entries.map((e) => ({ id: e.id, status: e.status === "PLANNED" ? "DONE" : e.status, remark: e.remark })));
+  const [plan, setPlan] = useState<PlanItem[]>([]);
+  const [outcomes, setOutcomes] = useState<Outcome[]>(() => initialOutcomes(items));
+  const [extra, setExtra] = useState<PlanItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-
-  const plan = planMode === "slots" ? rows.filter((r) => r.task.trim()) : parseManual(manual, shift.start, shift.end);
+  const problem = mode === "out" ? reviewProblem(items, outcomes) : plan.length ? "" : "Add at least one work item.";
 
   async function submit() {
     if (!selfie) return;
+    if (problem) { setError(problem); return; }
     setBusy(true); setError("");
     const loc = geo.loc, locNote = loc ? undefined : FAIL_NOTE[geo.fail ?? "skipped"];
-    const res = mode === "in" ? await checkIn({ selfie, loc, locNote, plan }) : await checkOut({ selfie, loc, locNote, note, updates });
+    const res = mode === "in" ? await checkIn({ selfie, loc, locNote, plan }) : await checkOut({ selfie, loc, locNote, note, outcomes, extra });
     setBusy(false);
     if ("error" in res && res.error) { setError(res.error); return; }
     router.refresh();
@@ -75,11 +51,11 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
     onSuccess?.(mode);
   }
 
-  const canNext = step === 0 ? !geo.busy : step === 1 ? !!selfie : mode === "in" ? plan.length > 0 : true;
+  const canNext = step === 0 ? !geo.busy : step === 1 ? !!selfie : true;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === "in" ? "Check in" : "Check out"}>
-      <div className="fade-up flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white text-ink shadow-pop sm:rounded-3xl">
+      <div className="fade-up flex max-h-[96vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-white text-ink shadow-pop sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-brand-500">{mode === "in" ? "Check in" : "Check out"}</div>
@@ -101,79 +77,13 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
 
           {step === 1 && <SelfieCapture value={selfie} onChange={setSelfie} />}
 
-          {step === 2 && mode === "in" && (
-            <div>
-              <p className="mb-4 text-sm text-muted">
-                What will you work on between <b className="text-ink">{label12(shift.start)}</b> and <b className="text-ink">{label12(shift.end)}</b>? Fill in the slots, or type your plan.
-              </p>
-              <div className="mb-4 inline-flex rounded-xl bg-canvas p-1">
-                {([["slots", "Time slots", <LayoutList key="a" size={14} />], ["manual", "Type manually", <Keyboard key="b" size={14} />]] as const).map(([k, t, ic]) => (
-                  <button key={k} onClick={() => setPlanMode(k)} className={cx("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold", planMode === k ? "bg-white text-ink shadow-card" : "text-muted")}>{ic}{t}</button>
-                ))}
-              </div>
-              {planMode === "slots" ? (
-                <div className="space-y-2">
-                  {rows.map((r, i) => (
-                    <div key={i} className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:grid-cols-[auto_150px_1fr_auto]">
-                      <div className="flex items-center gap-1 text-xs">
-                        <input type="time" value={r.startTime} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, startTime: e.target.value } : x))} className="input w-[112px] px-2 py-2 text-xs" aria-label="Start time" />
-                        <span className="text-muted">–</span>
-                        <input type="time" value={r.endTime} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, endTime: e.target.value } : x))} className="input w-[112px] px-2 py-2 text-xs" aria-label="End time" />
-                      </div>
-                      <select value={r.projectId ?? ""} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, projectId: e.target.value || null } : x))} className="input hidden py-2 text-xs sm:block" aria-label="Project">
-                        <option value="">No project</option>
-                        {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      </select>
-                      <input value={r.task} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, task: e.target.value } : x))} placeholder={i === 0 ? "e.g. Daily stand-up, reply to client mails" : "Task"} className="input py-2 text-sm" aria-label="Task" />
-                      <button onClick={() => setRows(rows.filter((_, j) => j !== i))} className="rounded-lg p-2 text-muted hover:bg-red-50 hover:text-red-500" aria-label="Remove slot"><Trash2 size={15} /></button>
-                    </div>
-                  ))}
-                  <button onClick={() => { const last = rows[rows.length - 1]?.endTime ?? shift.start; setRows([...rows, { startTime: last, endTime: toHm(Math.min(toMin(last) + 60, 23 * 60 + 59)), projectId: null, task: "" }]); }} className="btn-ghost btn-sm mt-1"><Plus size={14} /> Add slot</button>
-                </div>
-              ) : (
-                <div>
-                  <textarea value={manual} onChange={(e) => setManual(e.target.value)} rows={8} className="input font-mono text-[13px]"
-                    placeholder={"One task per line. Add times if you like:\n10:00-11:00 Team stand-up & planning\n11:00-13:00 Instagram creatives for client\nSEO audit report\nClient call follow-ups"} />
-                  {plan.length > 0 && (
-                    <div className="mt-3 rounded-xl bg-canvas p-3">
-                      <div className="mb-2 text-xs font-semibold text-muted">Preview · {plan.length} task(s)</div>
-                      {plan.map((p, i) => <div key={i} className="flex gap-3 py-0.5 text-sm"><span className="w-28 shrink-0 font-mono text-xs text-muted">{p.startTime}–{p.endTime}</span>{p.task}</div>)}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          {step === 2 && mode === "in" && <PlanBuilder meta={meta} projects={projects} items={plan} onChange={(p) => { setPlan(p); setError(""); }} />}
 
           {step === 2 && mode === "out" && (
-            <div className="space-y-3">
+            <div className="space-y-4">
+              <CheckoutReview meta={meta} projects={projects} items={items} outcomes={outcomes} onOutcomes={(o) => { setOutcomes(o); setError(""); }} extra={extra} onExtra={setExtra} />
               <label className="block"><span className="label">Notes for check-out (optional)</span>
                 <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="input" placeholder="Anything HR or your manager should know about today" /></label>
-              <p className="text-sm text-muted">Mark how each planned task went before you leave.</p>
-              {entries.length === 0 && <div className="rounded-xl bg-canvas p-4 text-sm text-muted">No tasks planned today.</div>}
-              {entries.map((e, i) => (
-                <div key={e.id} className="rounded-2xl border border-line p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="font-mono text-xs text-muted">{e.startTime}–{e.endTime}{e.project ? ` · ${e.project}` : ""}</div>
-                      <div className="font-medium">{e.task}</div>
-                    </div>
-                    <div className="flex gap-1">
-                      {(["DONE", "PARTIAL", "NOT_DONE"] as const).map((s) => (
-                        <button key={s} onClick={() => setUpdates(updates.map((u, j) => j === i ? { ...u, status: s } : u))}
-                          className={cx("rounded-lg px-2.5 py-1 text-xs font-semibold ring-1 ring-inset", updates[i].status === s
-                            ? { DONE: "bg-emerald-500 text-white ring-emerald-500", PARTIAL: "bg-sun-400 text-ink ring-sun-400", NOT_DONE: "bg-red-500 text-white ring-red-500" }[s]
-                            : "ring-line text-muted hover:bg-canvas")}>
-                          {{ DONE: "Done", PARTIAL: "Partial", NOT_DONE: "Not done" }[s]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {updates[i].status !== "DONE" && (
-                    <input value={updates[i].remark} onChange={(ev) => setUpdates(updates.map((u, j) => j === i ? { ...u, remark: ev.target.value } : u))} placeholder="What's pending / blocked?" className="input mt-3 py-2 text-sm" />
-                  )}
-                </div>
-              ))}
             </div>
           )}
           {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
@@ -184,7 +94,7 @@ export function PunchFlow({ mode, office, projects, shift, slotMinutes, entries,
           {step < 2 ? (
             <button onClick={() => setStep(step + 1)} disabled={!canNext} className="btn-primary">Continue <ChevronRight size={16} /></button>
           ) : (
-            <button onClick={submit} disabled={!canNext || busy} className={mode === "in" ? "btn-primary" : "btn-sun"}>
+            <button onClick={submit} disabled={busy} title={problem || undefined} className={mode === "in" ? "btn-primary" : "btn-sun"}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
               {mode === "in" ? "Check in & save plan" : "Check out"}
             </button>

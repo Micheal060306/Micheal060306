@@ -32,7 +32,6 @@ export default async function AttendanceSettings() {
         <Card title="Check-in policy" className="space-y-3">
           <Toggle name="blockCheckinOnLeave" label="Don't allow check-in on a day of approved full-day leave" hint="Half-day leave still allows check-in." on={s.blockCheckinOnLeave === "1"} />
           <Toggle name="absentOnMissedCheckout" label="Mark the day absent when someone forgets to check out" hint="Applied after the day ends; the employee can raise a regularization to fix it." on={s.absentOnMissedCheckout === "1"} />
-          <Field label="Day-plan slot length (minutes)" hint="The ‘plan your day’ timesheet that opens at check-in."><select name="slotMinutes" className="input w-40" defaultValue={s.slotMinutes}>{["30", "45", "60", "90"].map((v) => <option key={v}>{v}</option>)}</select></Field>
         </Card>
         <Card title="Requests" className="space-y-3">
           <Toggle name="regularizationEnabled" label="Allow regularization requests" hint="Employees correct check-in and check-out times." on={s.regularizationEnabled === "1"} />

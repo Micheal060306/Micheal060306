@@ -83,7 +83,7 @@ function LogForm({ init, projects, jobs, today, close }: { init: LogInit; projec
       ) : <label className="block"><span className="label">Hours</span><input type="number" step="0.25" min="0.25" max="24" name="hours" className="input" defaultValue={init.minutes ? init.minutes / 60 : 1} required /></label>}
       <div className="grid gap-4 sm:grid-cols-2"><ProjectJob {...{ projects, jobs, projectId, setProjectId, jobId, setJobId }} /></div>
       <label className="block"><span className="label">Work item</span><textarea name="task" className="input" defaultValue={init.task} required /></label>
-      {init.status === "PLANNED" && <label className="block"><span className="label">Status</span><select name="status" className="input" defaultValue="DONE"><option value="DONE">Done</option><option value="PARTIAL">Partially done</option><option value="NOT_DONE">Not done</option></select></label>}
+      {init.status === "PLANNED" && <label className="block"><span className="label">Status</span><select name="status" className="input" defaultValue="DONE"><option value="DONE">Done</option><option value="IN_PROGRESS">In progress</option><option value="NOT_DONE">Not done</option><option value="DROPPED">Dropped</option></select></label>}
       <label className="block"><span className="label">Remark</span><input name="remark" className="input" defaultValue={init.remark} /></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="billable" defaultChecked={init.billable} className="h-4 w-4 accent-brand-500" />Billable</label>
       {err && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{err}</p>}

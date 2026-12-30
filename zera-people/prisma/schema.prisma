@@ -334,8 +334,12 @@ model TimeLog {
   job            Job?       @relation(fields: [jobId], references: [id])
   task           String @db.Text
   billable       Boolean    @default(true)
-  planned        Boolean    @default(false) // created from the check-in day plan
-  status         String     @default("DONE") // PLANNED | DONE | PARTIAL | NOT_DONE
+  planned        Boolean    @default(false) // created from the check-in work plan
+  plannedMinutes Int        @default(0) // duration declared at check-in; `minutes` is the actual time confirmed at check-out
+  category       String     @default("") @db.VarChar(20) // CORE | MEETING | SUPPORT | LEARNING | ADMIN | OTHER
+  priority       String     @default("NA") @db.VarChar(10) // LOW | MEDIUM | HIGH | NA
+  description    String     @db.Text @default(dbgenerated("('')"))
+  status         String     @default("DONE") // PLANNED | DONE | IN_PROGRESS | NOT_DONE | DROPPED (PARTIAL = older "in progress")
   remark         String @db.Text     @default(dbgenerated("('')"))
   timesheetId    String?
   timesheet      Timesheet? @relation(fields: [timesheetId], references: [id], onDelete: SetNull)

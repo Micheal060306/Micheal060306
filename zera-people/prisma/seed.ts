@@ -140,14 +140,23 @@ async function main() {
       await db.timeLog.createMany({ data: slots.map(([s, e], j) => {
         const job = mine[j % Math.max(1, mine.length)];
         const [sh, sm] = s.split(":").map(Number), [eh, em] = e.split(":").map(Number);
-        return { userId: u.id, date, startTime: s, endTime: e, minutes: eh * 60 + em - sh * 60 - sm, projectId: job?.projectId ?? projects[0].id, jobId: job?.id ?? null,
-          task: tasks[(idx + j + back) % tasks.length], billable: !!job, planned: true, status: j === slots.length - 1 && back % 4 === 0 ? "PARTIAL" : "DONE" };
+        const mins = eh * 60 + em - sh * 60 - sm;
+        // The last item is sometimes still in progress, or not done, with the reason given at check-out.
+        const status = j === slots.length - 1 && back % 4 === 0 ? "IN_PROGRESS" : j === slots.length - 1 && back % 7 === 3 ? "NOT_DONE" : "DONE";
+        return { userId: u.id, date, plannedMinutes: mins, minutes: status === "NOT_DONE" ? 0 : status === "IN_PROGRESS" ? Math.round(mins / 2) : mins,
+          projectId: job?.projectId ?? projects[0].id, jobId: job?.id ?? null, category: j === 0 ? "MEETING" : "CORE", priority: ["MEDIUM", "HIGH", "MEDIUM", "LOW"][j % 4],
+          task: tasks[(idx + j + back) % tasks.length], billable: !!job, planned: true, status,
+          remark: status === "IN_PROGRESS" ? "Half done; finishing tomorrow morning" : status === "NOT_DONE" ? "Client call ran long; moved to tomorrow" : "" };
       }) });
     }
   }
   // Arun forgot to check out on his last working day: the missed-checkout rule marks it absent on first page load
   const forgot = await db.attendance.findFirst({ where: { userId: team[1].id }, orderBy: { date: "desc" } });
-  if (forgot) await db.attendance.update({ where: { id: forgot.id }, data: { checkOutAt: null, checkOutSelfie: null, checkOutLat: null, checkOutLng: null, workMinutes: 0, status: "PRESENT" } });
+  if (forgot) {
+    await db.attendance.update({ where: { id: forgot.id }, data: { checkOutAt: null, checkOutSelfie: null, checkOutLat: null, checkOutLng: null, workMinutes: 0, status: "PRESENT" } });
+    // No check-out, so the plan was never confirmed: items stay "planned" with no actual time.
+    await db.timeLog.updateMany({ where: { userId: team[1].id, date: forgot.date, planned: true }, data: { status: "PLANNED", minutes: 0, remark: "" } });
+  }
   // someone worked last Sunday → eligible for comp-off
   const lastSunday = addDays(today, -((new Date(today + "T00:00:00Z").getUTCDay() || 7)));
   await db.attendance.create({ data: { userId: team[0].id, date: lastSunday, checkInAt: at(lastSunday, "11:00"), checkOutAt: at(lastSunday, "16:00"), workMinutes: 300, source: "MOBILE", checkInSelfie: "selfies/seed/selfie-0.jpg" } });

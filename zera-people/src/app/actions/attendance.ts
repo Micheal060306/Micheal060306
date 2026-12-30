@@ -10,12 +10,12 @@ import { saveDataUrl } from "@/lib/storage";
 import { dateKey, fmtDate, hmToMin, minToHm, minutesOfDay } from "@/lib/time";
 import { audit, notifyApprover } from "@/lib/notify";
 import type { Result } from "./types";
+import { cleanItem, OUTCOMES, type Outcome, type PlanItem } from "@/lib/work-plan";
 import { isDate } from "@/lib/time";
 
 type Loc = { lat: number; lng: number; accuracy: number };
 /** Location is for reference only: check-in/out never fails for lack of it; we keep the reason instead. */
 type LocInput = { loc: Loc | null; locNote?: string };
-export type PlanRow = { startTime: string; endTime: string; projectId: string | null; task: string };
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const D = { test: (s: string) => isDate(s) }; // strict: real calendar dates only
@@ -35,13 +35,28 @@ function distanceFrom(loc: { lat: number | null; lng: number | null } | null, l:
   return loc?.lat != null && loc.lng != null ? Math.round(distanceM(l.lat, l.lng, loc.lat, loc.lng)) : null;
 }
 
-export async function checkIn(input: { selfie: string; plan: PlanRow[] } & LocInput) {
+/** Validates a list of work items against the active projects. */
+async function cleanPlan(items: Partial<PlanItem>[]) {
+  if (!Array.isArray(items)) return "Add at least one work item.";
+  if (items.length > 30) return "A day plan can have at most 30 work items.";
+  const projectIds = new Set((await db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true } })).map((p) => p.id));
+  const out: PlanItem[] = [];
+  for (const i of items) { const c = cleanItem(i, projectIds); if (typeof c === "string") return c; out.push(c); }
+  if (out.reduce((a, i) => a + i.minutes, 0) > 16 * 60) return "That plan is more than 16 hours. Trim it to what you can do today.";
+  return out;
+}
+const planRow = (userId: string, date: string, i: PlanItem) => ({
+  userId, date, projectId: i.projectId, task: i.task, description: i.description, category: i.category, priority: i.priority,
+  plannedMinutes: i.minutes, minutes: 0, planned: true, status: "PLANNED",
+});
+
+export async function checkIn(input: { selfie: string; plan: Partial<PlanItem>[] } & LocInput) {
   const user = await requireUser();
   const today = dateKey();
   if (!input.selfie) return { error: "A selfie is required to check in." };
-  const plan = input.plan.filter((p) => p.task.trim());
-  if (plan.length === 0) return { error: "Add at least one task to today's plan." };
-  for (const p of plan) if (!HM.test(p.startTime) || !HM.test(p.endTime) || p.endTime <= p.startTime) return { error: `Invalid time range ${p.startTime}–${p.endTime}` };
+  const plan = await cleanPlan(input.plan);
+  if (typeof plan === "string") return { error: plan };
+  if (plan.length === 0) return { error: "Add at least one work item to today's plan." };
   if (await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } })) return { error: "You have already checked in today." };
   const cfg = await getSettings();
   if (cfg.blockCheckinOnLeave === "1") {
@@ -63,24 +78,36 @@ export async function checkIn(input: { selfie: string; plan: PlanRow[] } & LocIn
     },
   }).catch((e) => { if (String(e).includes("Unique")) return null; throw e; }); // a second tap from another tab or a slow network
   if (!att) return { error: "You have already checked in today." };
-  await db.timeLog.createMany({
-    data: plan.map((p) => ({
-      userId: user.id, date: today, startTime: p.startTime, endTime: p.endTime, minutes: hmToMin(p.endTime) - hmToMin(p.startTime),
-      projectId: p.projectId || null, task: p.task.trim().slice(0, 500), planned: true, status: "PLANNED",
-    })),
-  });
+  // Actual time is confirmed at check-out; until then each item carries only its planned duration.
+  await db.timeLog.createMany({ data: plan.map((i) => planRow(user.id, today, i)) });
   void att;
   revalidatePath("/", "layout");
   return { ok: true, late };
 }
 
-export async function checkOut(input: { selfie: string; note: string; updates: { id: string; status: string; remark: string }[] } & LocInput) {
+export async function checkOut(input: { selfie: string; note: string; outcomes: Outcome[]; extra: Partial<PlanItem>[] } & LocInput) {
   const user = await requireUser();
   const today = dateKey();
   const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } });
   if (!att) return { error: "You have not checked in today." };
   if (att.checkOutAt) return { error: "You have already checked out today." };
   if (!input.selfie) return { error: "A selfie is required to check out." };
+  // Every planned item needs an outcome; anything other than Done needs a note.
+  const items = await db.timeLog.findMany({ where: { userId: user.id, date: today, planned: true, timesheetId: null } });
+  const byId = new Map((input.outcomes ?? []).map((o) => [o.id, o]));
+  const reviewed: { id: string; status: string; remark: string; minutes: number }[] = [];
+  for (const it of items) {
+    const o = byId.get(it.id);
+    const def = OUTCOMES.find((x) => x.id === o?.status);
+    if (!o || !def) return { error: `Mark how “${it.task.slice(0, 50)}” went.` };
+    const remark = String(o.remark ?? "").trim();
+    if (def.note && !remark) return { error: `Add a note for “${it.task.slice(0, 50)}”: ${def.note}` };
+    const minutes = def.id === "NOT_DONE" || def.id === "DROPPED" ? 0 : Math.round(Number(o.minutes));
+    if (def.id !== "NOT_DONE" && def.id !== "DROPPED" && (!Number.isFinite(minutes) || minutes < 5 || minutes > 16 * 60)) return { error: `Enter the time you spent on “${it.task.slice(0, 50)}”.` };
+    reviewed.push({ id: it.id, status: def.id, remark: remark.slice(0, 500), minutes });
+  }
+  const extra = await cleanPlan(input.extra ?? []);
+  if (typeof extra === "string") return { error: extra };
   const shift = await shiftFor(user);
   const now = new Date();
   const worked = Math.round((now.getTime() - att.checkInAt.getTime()) / 60000);
@@ -93,10 +120,45 @@ export async function checkOut(input: { selfie: string; note: string; updates: {
     },
   });
   if (!done.count) return { error: "You have already checked out today." };
-  const allowed = new Set(["DONE", "PARTIAL", "NOT_DONE", "PLANNED"]);
-  for (const u of input.updates) {
-    if (allowed.has(u.status)) await db.timeLog.updateMany({ where: { id: u.id, userId: user.id, timesheetId: null }, data: { status: u.status, remark: (u.remark || "").slice(0, 500) } });
-  }
+  for (const r of reviewed) await db.timeLog.updateMany({ where: { id: r.id, userId: user.id, timesheetId: null }, data: { status: r.status, remark: r.remark, minutes: r.minutes } });
+  // Work done that wasn't on the plan: logged as done, with its actual time.
+  if (extra.length) await db.timeLog.createMany({ data: extra.map((i) => ({ ...planRow(user.id, today, i), planned: false, plannedMinutes: 0, minutes: i.minutes, status: "DONE" })) });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// ───── Today's work plan (editable between check-in and check-out) ─────
+async function openDay() {
+  const user = await requireUser();
+  const today = dateKey();
+  const att = await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } });
+  if (!att) return { error: "Check in first: your work plan is created at check-in." } as const;
+  if (att.checkOutAt) return { error: "You've checked out. Today's plan can't be changed now." } as const;
+  return { user, today } as const;
+}
+export async function savePlanItem(id: string | null, item: Partial<PlanItem>) {
+  const d = await openDay();
+  if ("error" in d) return { error: d.error };
+  const plan = await cleanPlan([item]);
+  if (typeof plan === "string") return { error: plan };
+  const i = plan[0];
+  const others = await db.timeLog.aggregate({ where: { userId: d.user.id, date: d.today, planned: true, ...(id ? { id: { not: id } } : {}) }, _sum: { plannedMinutes: true }, _count: true });
+  if ((others._sum.plannedMinutes ?? 0) + i.minutes > 16 * 60) return { error: "That takes today's plan past 16 hours." };
+  if (!id && others._count >= 30) return { error: "A day plan can have at most 30 work items." };
+  if (id) {
+    const n = await db.timeLog.updateMany({ where: { id, userId: d.user.id, date: d.today, planned: true, status: "PLANNED" },
+      data: { projectId: i.projectId, task: i.task, description: i.description, category: i.category, priority: i.priority, plannedMinutes: i.minutes } });
+    if (!n.count) return { error: "That work item can't be edited any more." };
+  } else await db.timeLog.create({ data: planRow(d.user.id, d.today, i) });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+export async function deletePlanItem(id: string) {
+  const d = await openDay();
+  if ("error" in d) return { error: d.error };
+  const left = await db.timeLog.count({ where: { userId: d.user.id, date: d.today, planned: true, id: { not: id } } });
+  if (!left) return { error: "Keep at least one work item in today's plan." };
+  await db.timeLog.deleteMany({ where: { id, userId: d.user.id, date: d.today, planned: true, status: "PLANNED" } });
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -151,7 +213,10 @@ export async function saveTimeLog(input: {
   if (!D.test(input.date) || input.date > dateKey()) return { error: "You can't log time for a future date." };
   if (!input.task.trim()) return { error: "Describe what you worked on." };
   let minutes = 0;
-  if (input.startTime || input.endTime) {
+  const skipped = input.status === "NOT_DONE" || input.status === "DROPPED";
+  if (skipped) {
+    if (!(input.remark ?? "").trim()) return { error: "Add a remark: why wasn't it done?" };
+  } else if (input.startTime || input.endTime) {
     if (!HM.test(input.startTime) || !HM.test(input.endTime) || input.endTime <= input.startTime) return { error: "End time must be after start time." };
     minutes = hmToMin(input.endTime) - hmToMin(input.startTime);
   } else {
@@ -160,7 +225,7 @@ export async function saveTimeLog(input: {
   }
   const data = {
     date: input.date, startTime: input.startTime, endTime: input.endTime, minutes, projectId: input.projectId || null, jobId: input.jobId || null,
-    task: input.task.trim().slice(0, 500), billable: input.billable, status: input.status ?? "DONE", remark: (input.remark ?? "").slice(0, 500),
+    task: input.task.trim().slice(0, 500), billable: input.billable, status: ["DONE", "IN_PROGRESS", "NOT_DONE", "DROPPED"].includes(input.status ?? "") ? input.status! : "DONE", remark: (input.remark ?? "").slice(0, 500),
   };
   if (input.id) {
     const n = await db.timeLog.updateMany({ where: { id: input.id, userId: user.id, timesheetId: null }, data });
@@ -203,7 +268,8 @@ export async function submitTimesheet(_: Result, fd: FormData): Promise<Result> 
   const user = await requireUser();
   const fromDate = String(fd.get("fromDate") || ""), toDate = String(fd.get("toDate") || "");
   if (!D.test(fromDate) || !D.test(toDate) || toDate < fromDate) return { error: "Choose a valid period." };
-  const logs = await db.timeLog.findMany({ where: { userId: user.id, date: { gte: fromDate, lte: toDate }, timesheetId: null, timerStartedAt: null } });
+  // Only confirmed time: plan items still awaiting check-out (or not done / dropped) carry 0 minutes and are left out.
+  const logs = await db.timeLog.findMany({ where: { userId: user.id, date: { gte: fromDate, lte: toDate }, timesheetId: null, timerStartedAt: null, minutes: { gt: 0 } } });
   if (!logs.length) return { error: "No unsubmitted time logs in this period." };
   const minutes = logs.reduce((a, l) => a + l.minutes, 0);
   const ts = await db.timesheet.create({ data: { userId: user.id, name: String(fd.get("name") || `Timesheet ${fmtDate(fromDate, { day: "numeric", month: "short" })} – ${fmtDate(toDate)}`).slice(0, 120), fromDate, toDate, minutes } });

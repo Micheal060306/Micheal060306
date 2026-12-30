@@ -12,7 +12,7 @@ export default async function LoginPage() {
   const features = [
     { icon: <Camera size={18} />, t: "Selfie check-in", d: "Verified attendance with a photo on every check-in and check-out." },
     { icon: <MapPin size={18} />, t: "Location", d: "Your location is saved with every check-in for reference." },
-    { icon: <ClipboardList size={18} />, t: "Plan your day", d: "Timesheet opens at check-in — plan 10:00 to 6:30, close it at check-out." },
+    { icon: <ClipboardList size={18} />, t: "Plan your day", d: "Declare your work items at check-in and confirm each one at check-out." },
     { icon: <CalendarDays size={18} />, t: "Quarterly leave", d: "Balances credited every quarter, approvals in one tap." },
   ];
   return (
