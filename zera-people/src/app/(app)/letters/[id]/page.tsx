@@ -29,7 +29,7 @@ export default async function LetterView({ params }: { params: Promise<{ id: str
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between print:hidden"><h1 className="text-xl font-bold">{letterName(r.type)}</h1><PrintButton /></div>
-      <article className="letter card bg-white p-12 text-[15px] leading-7 text-ink print:shadow-none print:ring-0">
+      <article className="letter card bg-surface p-12 text-[15px] leading-7 text-ink print:shadow-none print:ring-0">
         <header className="mb-10 flex items-center justify-between border-b-4 border-brand-500 pb-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.webp" alt={s.orgName} className="h-9" />

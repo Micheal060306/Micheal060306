@@ -55,7 +55,7 @@ export function PunchFlow({ mode, office, projects, meta, items, onClose, onSucc
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === "in" ? "Check in" : "Check out"}>
-      <div className="fade-up flex max-h-[96vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-white text-ink shadow-pop sm:rounded-3xl">
+      <div className="fade-up flex max-h-[96vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-surface text-ink shadow-pop sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-brand-500">{mode === "in" ? "Check in" : "Check out"}</div>

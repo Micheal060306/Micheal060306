@@ -54,7 +54,7 @@ export function ZeraMoment({ mode, name, detail, onDone }: { mode: "in" | "out";
           {mode === "in" && <span aria-hidden className="zera-spark absolute -left-3 top-[18%] text-3xl">✨</span>}
           {mode === "in" && <span aria-hidden className="zera-spark absolute -right-1 top-[8%] text-2xl [animation-delay:.4s]">⭐</span>}
         </div>
-        <div className="zera-bubble mt-4 max-w-sm rounded-3xl bg-white px-6 py-4 shadow-2xl">
+        <div className="zera-bubble mt-4 max-w-sm rounded-3xl bg-surface px-6 py-4 shadow-2xl">
           <p className="font-display text-xl font-bold text-ink">
             {mode === "in" ? `${hello}, ${first}! 🎉` : `Aww, bye ${first}… 🥺`}
           </p>

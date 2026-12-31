@@ -1,3 +1,4 @@
+import { checkInCutoffMin } from "./day-rule";
 import { db } from "./db";
 import { dateKey, eachDay, hmToMin } from "./time";
 import { dayWeight, endOn, holidaysBetween, shiftFor, workingDaysBetween } from "./shift";
@@ -13,9 +14,9 @@ export async function dayStatuses(user: U, from: string, to: string) {
   const shift = await shiftFor(user);
   const today = dateKey();
   const joined = dateKey(user.joinDate);
-  const cut = (await getSettings()).checkInCutoff;
-  // Today counts as absent once check-in has closed (11:00) without a check-in.
-  const todayClosed = /^\d\d:\d\d$/.test(cut) && minutesOfDay() >= hmToMin(cut);
+  // Today counts as absent once check-in has closed (11:00, or 1 hour after a later shift starts) without a check-in.
+  const cutMin = checkInCutoffMin((await getSettings()).checkInCutoff, shift);
+  const todayClosed = cutMin !== null && minutesOfDay() >= cutMin;
   const [att, hol, leaves, working] = await Promise.all([
     db.attendance.findMany({ where: { userId: user.id, date: { gte: from, lte: to } }, orderBy: { date: "asc" } }),
     holidaysBetween(from, to, user.locationId),

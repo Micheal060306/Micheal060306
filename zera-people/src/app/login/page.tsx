@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@/components/theme";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -16,7 +17,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     { icon: <CalendarDays size={18} />, t: "Quarterly leave", d: "Balances credited every quarter, approvals in one tap." },
   ];
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+    <div className="relative grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+      <ThemeToggle className="absolute right-4 top-4 z-10" />
       <div className="relative hidden overflow-hidden bg-night p-12 text-white lg:flex lg:flex-col">
         <div className="pointer-events-none absolute -left-32 -top-32 h-[520px] w-[520px] rounded-full bg-brand-500/30 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 right-0 h-[420px] w-[420px] rounded-full bg-sun-400/15 blur-3xl" />
@@ -29,9 +31,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <Image src="/zera.webp" alt="Zera, the Zeralytics mascot" width={150} height={204} priority className="zera-float pointer-events-none absolute right-10 top-14 hidden drop-shadow-[0_24px_30px_rgba(0,0,0,.45)] xl:block" />
         <div className="relative mt-auto max-w-md">
-          <h1 className="font-display text-4xl font-bold leading-tight">
+          <h2 className="font-display text-4xl font-bold leading-tight">
             Your workday, <span className="text-sun-400">verified</span> and <span className="text-brand-300">planned</span>.
-          </h1>
+          </h2>
           <p className="mt-4 text-white/60">Attendance, leave, time tracking and HR services for the Zeralytics team, all in one place.</p>
           <div className="mt-10 grid grid-cols-2 gap-4">
             {features.map((f) => (
@@ -44,18 +46,18 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-center p-6">
+      <main className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <Image src="/logo.webp" alt="" width={40} height={40} className="rounded-xl" />
             <span className="font-display text-lg font-bold">Zera People</span>
           </div>
-          <h2 className="font-display text-2xl font-bold">Welcome back</h2>
+          <h1 className="font-display text-2xl font-bold">Welcome back</h1>
           <p className="mt-1 text-sm text-muted">Employee panel · sign in with your work email.</p>
           <LoginForm expired={(await searchParams).expired === "1"} />
           <p className="mt-6 text-center text-sm text-muted">HR or admin? <Link href="/admin" className="font-semibold text-brand-600 hover:underline">Sign in to the admin panel</Link></p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

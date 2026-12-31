@@ -29,6 +29,7 @@ export default async function OrgOverview() {
   ]);
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      <h1 className="sr-only">Organization</h1>
       <div className="min-w-0 space-y-5">
         <div className="card relative overflow-hidden p-6">
           <div className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-brand-50 to-transparent" />

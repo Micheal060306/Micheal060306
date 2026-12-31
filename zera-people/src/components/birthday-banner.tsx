@@ -9,7 +9,7 @@ export function BirthdayBanner({ people, meId, departmentId }: { people: Birthda
   if (!people.length) return null;
   const mine = people.some((p) => p.id === meId);
   return (
-    <div className="card relative overflow-hidden border-2 border-sun-300 bg-gradient-to-r from-sun-100 via-white to-brand-50 p-5" data-testid="birthday-banner">
+    <div className="card relative overflow-hidden border-2 border-sun-300 bg-gradient-to-r from-sun-100 via-surface to-brand-50 p-5" data-testid="birthday-banner">
       <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-sun-300/50 blur-2xl" />
       <div className="flex items-center gap-2 text-sm font-bold text-brand-700"><Cake size={18} /> {people.length === 1 ? "Birthday today" : `${people.length} birthdays today`}</div>
       {mine && <p className="mt-1 font-display text-lg font-bold">Happy birthday to you! 🎉 Wishing you a wonderful year ahead.</p>}

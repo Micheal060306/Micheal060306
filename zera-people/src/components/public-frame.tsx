@@ -12,7 +12,7 @@ export function PublicFrame({ title, subtitle, children }: { title: string; subt
           <Image src="/logo.webp" alt="" width={40} height={40} className="rounded-xl" />
           <div><div className="font-display font-bold">Zera</div><div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-300">People</div></div>
         </div>
-        <div className="rounded-3xl bg-white p-6 text-ink shadow-pop sm:p-8">
+        <div className="rounded-3xl bg-surface p-6 text-ink shadow-pop sm:p-8">
           <h1 className="font-display text-2xl font-bold">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
           <div className="mt-6">{children}</div>

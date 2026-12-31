@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/roles";
 import { dateKey, eachDay } from "@/lib/time";
 import { MonthNav, calendarTitle, monthBounds } from "@/components/month-calendar";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader, onColor } from "@/components/ui";
 
 export default async function Schedule({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const me = await requireUser();
@@ -31,7 +31,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
               return (
                 <div key={j.id} className="grid items-center border-b border-line last:border-0" style={{ gridTemplateColumns: `220px repeat(${days.length}, 1fr)` }}>
                   <div className="px-4 py-3 text-sm"><div className="font-medium">{j.name}</div><div className="text-[11px] text-muted">{j.project.name}</div></div>
-                  <div className="h-6 rounded-md text-[10px] font-semibold leading-6 text-white" style={{ gridColumn: `${s + 2} / ${e + 3}`, background: j.project.color }}><span className="px-2">{j.status === "COMPLETED" ? "✓ " : ""}{j.hours ? `${j.hours} h` : ""}</span></div>
+                  <div className="h-6 rounded-md text-[10px] font-semibold leading-6" style={{ gridColumn: `${s + 2} / ${e + 3}`, background: j.project.color, color: onColor(j.project.color) }}><span className="px-2">{j.status === "COMPLETED" ? "✓ " : ""}{j.hours ? `${j.hours} h` : ""}</span></div>
                 </div>
               );
             })}

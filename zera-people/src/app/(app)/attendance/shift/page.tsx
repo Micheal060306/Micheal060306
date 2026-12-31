@@ -27,7 +27,7 @@ export default async function MyShift() {
             const w = h?.classification === "WORKING" ? 1 : h?.classification === "HOLIDAY" ? 0 : dayWeight(d, s);
             const label = h ? (h.classification === "WORKING" ? `Working: ${h.name}` : h.name) : w === 0 ? "Weekly off" : w === 0.5 ? "Half day" : `${fmtHm(s.start)}–${fmtHm(endOn(d, s))}`;
             return (
-              <li key={d} className={`bg-white p-3 text-sm ${d === today ? "ring-2 ring-inset ring-brand-400" : ""} ${w === 0 ? "text-muted" : ""}`}>
+              <li key={d} className={`bg-surface p-3 text-sm ${d === today ? "ring-2 ring-inset ring-brand-400" : ""} ${w === 0 ? "text-muted" : ""}`}>
                 <div className="text-xs font-semibold uppercase">{fmtDate(d, { weekday: "short", day: "numeric", month: "short" })}</div>
                 <div className={`mt-1 text-xs ${h && h.classification !== "WORKING" ? "font-semibold text-sun-600" : ""}`}>{label}</div>
               </li>

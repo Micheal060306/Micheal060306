@@ -30,7 +30,8 @@ export async function markMissedCheckouts() {
     const body = `You didn't check out on ${fmtDate(a.date)}${HM.test(s.checkOutCutoff) ? ` before ${fmtHm(s.checkOutCutoff)}` : ""}, so the day counts as leave. Raise a regularization if you worked.`;
     const link = `/attendance/regularization?new=1&date=${a.date}`;
     await notify(a.userId, "Day lapsed: no check-out", body, link);
-    await queueEmail([a.user.email], "LAPSED", "Day lapsed: no check-out", [body], link, "Raise a regularization");
+    // Email only for the last few days, so a backlog (e.g. the first run after an update) doesn't flood inboxes.
+    if (a.date >= addDays(today, -3)) await queueEmail([a.user.email], "LAPSED", "Day lapsed: no check-out", [body], link, "Raise a regularization");
   }
   return open.length;
 }

@@ -36,7 +36,7 @@ export default async function Offboarding() {
             <ol className="relative space-y-6 border-l-2 border-line pl-6">
               {steps.map((s) => (
                 <li key={s.label} className="relative">
-                  <span className="absolute -left-[35px] top-0 bg-white">{s.done ? <CheckCircle2 size={20} className="text-emerald-500" /> : <Circle size={20} className="text-line" />}</span>
+                  <span className="absolute -left-[35px] top-0 bg-surface">{s.done ? <CheckCircle2 size={20} className="text-emerald-500" /> : <Circle size={20} className="text-line" />}</span>
                   <div className={`font-semibold ${s.done ? "" : "text-muted"}`}>{s.label}</div>{s.note && <div className="text-sm text-muted">{s.note}</div>}
                 </li>
               ))}

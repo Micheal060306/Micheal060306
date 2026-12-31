@@ -1,4 +1,5 @@
 "use client";
+import { ThemeSwitch } from "./theme";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -83,7 +84,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
         <Image src="/logo.webp" alt="" width={36} height={36} className="rounded-lg" />
         {inAdmin && <span className="rounded bg-sun-400 px-1.5 text-[9px] font-extrabold uppercase tracking-wider text-ink">Admin</span>}
       </Link>
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto" aria-label="Modules">
         {main.map((m) => railItem(m))}
         {!inAdmin && <div ref={moreRef} className="relative">
           <button onClick={() => setMenu(menu === "more" ? null : "more")}
@@ -92,7 +93,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
             <MoreHorizontal size={20} /> More
           </button>
           {menu === "more" && (
-            <div className="absolute left-full top-0 z-50 ml-2 w-48 rounded-2xl border border-line bg-white p-1.5 text-ink shadow-pop">
+            <div className="absolute left-full top-0 z-50 ml-2 w-48 rounded-2xl border border-line bg-surface p-1.5 text-ink shadow-pop">
               {more.map((m) => (
                 <Link key={m.key} href={m.tabs[0].subs[0].href} onClick={() => { close(); setDrawer(false); }} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-brand-50">
                   <span className="text-brand-500">{ICONS[m.icon]}</span>{m.label}
@@ -119,6 +120,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
 
   return (
     <div className="min-h-screen lg:pl-[84px]">
+      <a href="#main" className="sr-only z-[90] rounded-xl bg-brand-500 px-4 py-2 font-semibold text-white focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[84px] bg-night lg:block">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(140%_50%_at_0%_0%,rgba(139,61,255,0.35),transparent_60%)]" />
         <div className="relative h-full">{rail}</div>
@@ -127,11 +129,11 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink/50" onClick={() => setDrawer(false)} />
           <aside className="absolute inset-y-0 left-0 w-[96px] bg-night shadow-pop">{rail}</aside>
-          <button onClick={() => setDrawer(false)} className="absolute left-[104px] top-4 rounded-full bg-white p-2 shadow-pop" aria-label="Close menu"><X size={18} /></button>
+          <button onClick={() => setDrawer(false)} className="absolute left-[104px] top-4 rounded-full bg-surface p-2 shadow-pop" aria-label="Close menu"><X size={18} /></button>
         </div>
       )}
 
-      <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
         <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
           <button onClick={() => setDrawer(true)} className="rounded-lg p-2 hover:bg-brand-50 lg:hidden" aria-label="Open menu"><Menu size={20} /></button>
           {here?.m.ops && <Link href="/operations" className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-600 hover:bg-brand-50"><ChevronLeft size={16} /><span className="hidden sm:inline">Services</span></Link>}
@@ -149,7 +151,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
           <div ref={quickRef} className="relative">
             <button onClick={() => setMenu(menu === "quick" ? null : "quick")} className="btn-primary btn-sm h-9 px-3"><Plus size={16} /><span className="hidden sm:inline">Quick Actions</span></button>
             {menu === "quick" && (
-              <div className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-line bg-white p-2 shadow-pop">
+              <div className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-line bg-surface p-2 shadow-pop">
                 <input autoFocus value={quickQ} onChange={(e) => setQuickQ(e.target.value)} placeholder="Search actions" className="input mb-1 py-2 text-sm" />
                 {quick.map((a) => <Link key={a.href} href={a.href} onClick={close} className="block rounded-lg px-3 py-2 text-sm hover:bg-brand-50">{a.label}</Link>)}
               </div>
@@ -172,7 +174,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
               {unread > 0 && <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white">{unread > 99 ? "99+" : unread}</span>}
             </button>
             {menu === "bell" && (
-              <div className="absolute right-0 top-11 z-50 w-[340px] overflow-hidden rounded-2xl border border-line bg-white shadow-pop">
+              <div className="absolute right-0 top-11 z-50 w-[340px] overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
                 <div className="flex items-center justify-between border-b border-line px-4 py-3">
                   <span className="font-semibold">Notifications</span>
                   {unread > 0 && <button onClick={() => start(() => markNotificationsRead())} className="flex items-center gap-1 text-xs font-semibold text-brand-500"><CheckCheck size={14} /> Mark all read</button>}
@@ -199,11 +201,12 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
           </div>
 
           <div ref={meRef} className="relative">
-            <button onClick={() => setMenu(menu === "me" ? null : "me")} className="rounded-full ring-2 ring-transparent hover:ring-brand-200" aria-label="Account menu">
+            <button onClick={() => setMenu(menu === "me" ? null : "me")} className="rounded-full ring-2 ring-transparent hover:ring-brand-200" aria-haspopup="menu" aria-expanded={menu === "me"}>
+              <span className="sr-only">Account menu</span>
               <Avatar name={user.name} photo={user.photo} size={34} />
             </button>
             {menu === "me" && (
-              <div className="absolute right-0 top-11 z-50 w-60 rounded-2xl border border-line bg-white p-2 shadow-pop">
+              <div className="absolute right-0 top-11 z-50 w-60 rounded-2xl border border-line bg-surface p-2 shadow-pop">
                 <div className="px-3 py-2">
                   <div className="font-semibold">{user.name}</div>
                   <div className="text-xs text-muted">{user.empCode} · {user.designation}</div>
@@ -211,6 +214,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
                 <Link href="/profile" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><UserRound size={15} /> My profile</Link>
                 {admin && <Link href={inAdmin ? "/home" : "/operations"} onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50"><ArrowLeftRight size={15} /> {inAdmin ? "Switch to employee panel" : "Switch to admin panel"}</Link>}
                 {admin && <Link href="/settings/users" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><Settings size={15} /> Settings</Link>}
+                <ThemeSwitch />
                 <InstallMenuItem onDone={close} />
                 <form action={logout}><button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"><LogOut size={15} /> Sign out</button></form>
               </div>
@@ -218,22 +222,22 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
           </div>
         </div>
         {here && here.t.subs.length > 1 && (
-          <div className="flex gap-1 overflow-x-auto border-t border-line px-3 sm:px-5" role="tablist">
+          <nav className="flex gap-1 overflow-x-auto border-t border-line px-3 sm:px-5" aria-label="Section">
             {here.t.subs.filter((s) => (!s.adminOnly || admin)).map((s) => (
-              <Link key={s.href} href={s.href}
+              <Link key={s.href} href={s.href} aria-current={here.s === s ? "page" : undefined}
                 className={cx("relative whitespace-nowrap px-3 py-2.5 text-[13px] font-medium transition", here.s === s ? "text-brand-600" : "text-muted hover:text-ink")}>
                 {s.label}
                 {s.href === "/home/approvals" && pendingApprovals > 0 && <span className="ml-1.5 rounded-full bg-sun-400 px-1.5 text-[10px] font-bold text-ink">{pendingApprovals}</span>}
                 {here.s === s && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-500" />}
               </Link>
             ))}
-          </div>
+          </nav>
         )}
       </header>
-      <main className="mx-auto max-w-[1400px] px-3 pb-24 pt-5 sm:px-5 lg:px-7 lg:py-6">{children}</main>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-[1400px] px-3 pb-24 pt-5 outline-none sm:px-5 lg:px-7 lg:py-6">{children}</main>
 
       {/* Mobile bottom bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
         {(inAdmin ? [
           { href: "/operations", label: "Services", icon: <LayoutGrid size={20} />, on: active === "operations" },
           { href: "/operations/employees", label: "Employees", icon: <Users size={20} />, on: active === "ops-employees" },

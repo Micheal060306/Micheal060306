@@ -163,6 +163,10 @@ export async function balancesFor(userId: string, year: number) {
       const c = await compOffStatus(userId, t.id, asOf);
       const earned = (await db.compOff.aggregate({ where: { userId, status: "APPROVED", workedDate: { startsWith: String(year) } }, _sum: { duration: true } }))._sum.duration ?? 0;
       out.push({ type: t, credited: earned, used: b.used, pending, available: c.available, lapsed: c.lapsed });
+    } else if (year > thisYear) {
+      // Next year's preview: include the credit due on 1 January, as the apply check does.
+      const available = (await availableFor(user, t, `${year}-01-01`)) + pending;
+      out.push({ type: t, credited: available + b.used, used: b.used, pending, available, lapsed: 0 });
     } else {
       out.push({ type: t, credited: b.credited, used: b.used, pending, available: b.credited - b.used, lapsed: 0 });
     }

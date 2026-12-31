@@ -18,7 +18,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<{ 
   return (
     <div>
       <PageHeader title="Activity log" subtitle={`Who changed what, and when · ${count} entries`}
-        actions={<form className="flex gap-2"><select name="entity" defaultValue={sp.entity ?? ""} className="input w-52"><option value="">All records</option>{entities.map((e) => <option key={e.entity}>{e.entity}</option>)}</select><button className="btn-ghost">Filter</button></form>} />
+        actions={<form className="flex gap-2"><select name="entity" defaultValue={sp.entity ?? ""} className="input w-52" aria-label="Record type"><option value="">All records</option>{entities.map((e) => <option key={e.entity}>{e.entity}</option>)}</select><button className="btn-ghost">Filter</button></form>} />
       <Card pad={false}>
         <div className="overflow-x-auto"><table className="table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Details</th></tr></thead><tbody>
           {rows.map((r) => <tr key={r.id}><td className="whitespace-nowrap text-muted">{fmt(r.createdAt)}</td><td>{r.actorName || "System"}</td><td className="font-medium">{r.action}</td><td>{r.entity}</td><td className="max-w-md truncate text-muted">{r.details}</td></tr>)}

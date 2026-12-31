@@ -65,8 +65,8 @@ function HowTo({ platform, onClose }: { platform: string; onClose: () => void })
   const all = [...steps[platform], ...Object.entries(steps).filter(([k]) => k !== platform).flatMap(([, v]) => v)];
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/50 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Install Zera People" className="fade-up max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 text-ink shadow-pop sm:rounded-3xl">
-        <div className="mb-4 flex items-center justify-between"><h3 className="font-display text-lg font-bold">Install Zera People</h3><button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-canvas" aria-label="Close"><X size={18} /></button></div>
+      <div role="dialog" aria-modal="true" aria-label="Install Zera People" className="fade-up max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-6 text-ink shadow-pop sm:rounded-3xl">
+        <div className="mb-4 flex items-center justify-between"><h2 className="font-display text-lg font-bold">Install Zera People</h2><button onClick={onClose} className="rounded-lg p-1.5 text-muted hover:bg-canvas" aria-label="Close"><X size={18} /></button></div>
         <p className="mb-4 text-sm text-muted">Installed, it opens in its own window with an icon on your desktop, dock or home screen, and starts faster.</p>
         <div className="space-y-3">{all.map((s) => (
           <div key={s.title} className="rounded-2xl border border-line p-4">
@@ -108,7 +108,7 @@ export function InstallBanner() {
       <img src="/icons/icon-192.png" alt="" className="h-11 w-11 rounded-xl" />
       <div className="min-w-0 flex-1"><div className="font-semibold">Install Zera People</div><div className="text-sm text-muted">Check in from your home screen in one tap.</div></div>
       <button onClick={async () => { if (ready) await install(); else setHelp(true); }} className="btn-primary btn-sm"><Download size={14} /> Install</button>
-      <button onClick={dismiss} className="rounded-lg p-1.5 text-muted hover:bg-white" aria-label="Dismiss"><X size={16} /></button>
+      <button onClick={dismiss} className="rounded-lg p-1.5 text-muted hover:bg-surface" aria-label="Dismiss"><X size={16} /></button>
       {help && <HowTo platform={platform} onClose={() => setHelp(false)} />}
     </div>
   );
@@ -118,7 +118,7 @@ export function InstallBanner() {
 export function InstallButton({ className = "btn-ghost btn-sm" }: { className?: string }) {
   const { ready, standalone, platform, install } = useInstall();
   const [help, setHelp] = useState(false);
-  if (standalone) return <span className="text-sm font-semibold text-emerald-600">Installed</span>;
+  if (standalone) return <span className="text-sm font-semibold text-emerald-700">Installed</span>;
   return (
     <>
       <button type="button" onClick={async () => { if (!(ready && (await install()))) setHelp(true); }} className={className}><Download size={15} /> Install app</button>

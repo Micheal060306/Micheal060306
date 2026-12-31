@@ -43,7 +43,7 @@ export function TimerBar({ projects, jobs, running }: { projects: Opt[]; jobs: O
         <input value={task} onChange={(e) => setTask(e.target.value)} className="input" placeholder="What are you working on?" aria-label="Task" />
         <ProjectJob {...{ projects, jobs, projectId, setProjectId, jobId, setJobId }} />
         <label className="flex items-center gap-2 px-2 text-sm"><input type="checkbox" checked={billable} onChange={(e) => setBillable(e.target.checked)} className="h-4 w-4 accent-brand-500" />Billable</label>
-        <button disabled={p} className="btn bg-emerald-500 text-white hover:bg-emerald-600"
+        <button disabled={p} className="btn bg-emerald-700 text-white hover:bg-emerald-800"
           onClick={() => start(async () => { const r = await startTimer({ task, projectId: projectId || null, jobId: jobId || null, billable }); setErr(r.error ?? ""); if (!r.error) setTask(""); })}>
           <Play size={14} />Start timer
         </button>

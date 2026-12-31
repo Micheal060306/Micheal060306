@@ -29,6 +29,7 @@ export default async function TeamSpace() {
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <h1 className="sr-only">Team space</h1>
       <div className="min-w-0 space-y-5">
         <div className="card flex flex-wrap items-center gap-5 p-5">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-500 text-white"><Users size={26} /></span>

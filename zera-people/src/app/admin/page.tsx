@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@/components/theme";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -18,8 +19,9 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
     { icon: <Settings size={18} />, t: "Settings", d: "Users, policies, shifts, approval routes, workflows." },
   ];
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
-      <div className="flex items-center justify-center p-6">
+    <div className="relative grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+      <ThemeToggle className="absolute right-4 top-4 z-10" />
+      <main className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3">
             <Image src="/logo.webp" alt="" width={40} height={40} className="rounded-xl" />
@@ -33,7 +35,7 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
           <LoginForm panel="admin" expired={(await searchParams).expired === "1"} />
           <p className="mt-6 text-center text-sm text-muted">Not HR? <Link href="/login" className="font-semibold text-brand-600 hover:underline">Go to the employee sign-in</Link></p>
         </div>
-      </div>
+      </main>
       <div className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col">
         <div className="pointer-events-none absolute -right-32 -top-32 h-[520px] w-[520px] rounded-full bg-sun-400/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 left-0 h-[420px] w-[420px] rounded-full bg-brand-500/30 blur-3xl" />

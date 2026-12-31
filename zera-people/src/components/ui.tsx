@@ -36,8 +36,8 @@ const tones = {
   brand: "bg-brand-50 text-brand-600 ring-brand-200",
   sun: "bg-sun-100 text-amber-800 ring-sun-300",
   green: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  red: "bg-red-50 text-red-600 ring-red-200",
-  gray: "bg-gray-50 text-gray-600 ring-gray-200",
+  red: "bg-red-50 text-red-700 ring-red-200",
+  gray: "bg-gray-50 text-gray-700 ring-gray-200",
   blue: "bg-sky-50 text-sky-700 ring-sky-200",
 };
 export type Tone = keyof typeof tones;
@@ -61,7 +61,18 @@ export function Status({ s }: { s: string }) {
   return <Badge tone={statusTone[s] ?? "gray"}>{statusLabel[s] ?? s}</Badge>;
 }
 
-const avatarColors = ["#8B3DFF", "#D99A00", "#0EA5E9", "#10B981", "#EC4899", "#6366F1", "#F97316"];
+// Darker shades so white initials stay readable (WCAG AA 4.5:1).
+const avatarColors = ["#7429E6", "#A16207", "#0369A1", "#047857", "#BE185D", "#4F46E5", "#C2410C"];
+
+/** Black or white text, whichever reads better on a background colour such as a leave type's colour. */
+export function onColor(hex?: string | null) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? "");
+  if (!m) return "#ffffff";
+  const n = parseInt(m[1], 16);
+  const lin = (c: number) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? "#ffffff" : "#07050d";
+}
 export function Avatar({ name, size = 36, photo }: { name: string; size?: number; photo?: string | null }) {
   if (photo)
     // eslint-disable-next-line @next/next/no-img-element
@@ -78,7 +89,7 @@ export function Avatar({ name, size = 36, photo }: { name: string; size?: number
 export function Stat({ label, value, hint, accent = "brand", icon }: {
   label: string; value: ReactNode; hint?: ReactNode; accent?: "brand" | "sun" | "green" | "red" | "blue"; icon?: ReactNode;
 }) {
-  const bg = { brand: "bg-brand-50 text-brand-500", sun: "bg-sun-100 text-sun-600", green: "bg-emerald-50 text-emerald-600", red: "bg-red-50 text-red-500", blue: "bg-sky-50 text-sky-600" }[accent];
+  const bg = { brand: "bg-brand-50 text-brand-500", sun: "bg-sun-100 text-sun-600", green: "bg-emerald-50 text-emerald-700", red: "bg-red-50 text-red-600", blue: "bg-sky-50 text-sky-600" }[accent];
   return (
     <div className="card flex items-start gap-4 p-4 sm:p-5">
       {icon && <span className={cx("hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:flex", bg)}>{icon}</span>}
@@ -103,7 +114,7 @@ export function Empty({ title, hint, icon }: { title: string; hint?: string; ico
 
 export function Segmented({ items, active }: { items: { label: string; href: string }[]; active: string }) {
   return (
-    <div className="inline-flex rounded-xl border border-line bg-white p-1">
+    <div className="inline-flex rounded-xl border border-line bg-surface p-1">
       {items.map((i) => (
         <a key={i.href} href={i.href} className={cx("rounded-lg px-3 py-1.5 text-xs font-semibold", active === i.label ? "bg-brand-500 text-white" : "text-muted hover:text-ink")}>{i.label}</a>
       ))}

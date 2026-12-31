@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
 import type { Kind } from "@/app/actions/approvals";
 import { bulkDecide } from "@/app/actions/ops";
-import { Avatar, Badge, Empty } from "./ui";
+import { Avatar, Badge, Empty, onColor } from "./ui";
 import type { Item } from "./approvals";
 
 /** Approvals inbox with checkboxes: approve or reject many at once, with one comment. */
@@ -23,7 +23,7 @@ export function BulkApprovals({ items }: { items: Item[] }) {
   });
   return (
     <div>
-      <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-white/95 px-4 py-3 backdrop-blur">
+      <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface/95 px-4 py-3 backdrop-blur">
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={all} onChange={() => setSel(all ? [] : items.map(key))} className="h-4 w-4 accent-brand-500" />Select all ({items.length})</label>
         <input value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Comment for the selected (optional)" className="input min-w-[180px] flex-1 py-1.5 text-sm" />
         <button disabled={p || !sel.length} onClick={() => run("REJECTED")} className="btn-danger btn-sm"><X size={14} /> Reject {sel.length || ""}</button>
@@ -37,7 +37,7 @@ export function BulkApprovals({ items }: { items: Item[] }) {
             <Avatar name={r.name} photo={r.photo} size={34} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{r.name}</span><span className="text-xs text-muted">{r.empCode}</span><Badge tone="brand">{r.kindLabel}</Badge>
-                {r.color && <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: r.color }}>{r.title}</span>}</div>
+                {r.color && <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: r.color, color: onColor(r.color) }}>{r.title}</span>}</div>
               <div className="mt-0.5 text-sm">{r.detail}</div>
               {r.reason && <p className="text-sm text-muted">“{r.reason}”</p>}
               <div className="text-xs text-muted">Requested {r.when}</div>

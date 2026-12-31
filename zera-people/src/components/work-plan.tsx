@@ -34,7 +34,7 @@ export function PlanSummary({ meta, planned, count, label = "planned" }: { meta:
   const pct = meta.target ? Math.min(100, Math.round((planned / meta.target) * 100)) : 0;
   const left = Math.max(0, meta.target - planned);
   return (
-    <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+    <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted"><CalendarDays size={14} className="text-brand-500" />{fmtDay(meta.date)}</div>
@@ -69,7 +69,7 @@ export function WorkItemCard({ item, projects, status, actual, remark, unplanned
 }) {
   const p = projects.find((x) => x.id === item.projectId);
   return (
-    <div className="rounded-2xl border border-line border-l-4 bg-white p-4" style={{ borderLeftColor: p?.color ?? "#C9A6FF" }}>
+    <div className="rounded-2xl border border-line border-l-4 bg-surface p-4" style={{ borderLeftColor: p?.color ?? "#C9A6FF" }}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -148,7 +148,7 @@ export function WorkItemForm({ meta, projects, initial, onSave, onCancel, title 
     setErr(""); onSave({ ...it, projectId: it.projectId === GENERAL ? null : it.projectId, task: it.task.trim(), description: it.description.trim() });
   }
   return (
-    <div className="rounded-2xl border border-brand-200 bg-white shadow-card">
+    <div className="rounded-2xl border border-brand-200 bg-surface shadow-card">
       <div className="flex items-start justify-between border-b border-line px-4 py-3">
         <div><div className="text-[10px] font-bold uppercase tracking-wider text-muted">Work item</div><div className="font-display font-bold">{title}</div></div>
         <button type="button" onClick={onCancel} className="rounded-lg p-1.5 text-muted hover:bg-canvas" aria-label="Close"><X size={18} /></button>
@@ -253,8 +253,8 @@ export function CheckoutReview({ meta, projects, items, outcomes, onOutcomes, ex
     <div className="space-y-3">
       <p className="text-sm text-muted">Confirm how each planned item went. Anything not done needs a short note.</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {[["Done", count("DONE"), "text-emerald-600"], ["In progress", count("IN_PROGRESS"), "text-amber-600"], ["Not done", count("NOT_DONE"), "text-red-600"], ["Dropped", count("DROPPED"), "text-gray-600"], ["Time spent", durLabel(spent) || "0m", "text-brand-600"]].map(([l, v, c]) => (
-          <div key={String(l)} className="rounded-xl border border-line bg-white px-3 py-2"><div className="text-[10px] font-bold uppercase tracking-wider text-muted">{l}</div><div className={cx("font-display text-lg font-bold", String(c))}>{v}</div></div>
+        {[["Done", count("DONE"), "text-emerald-700"], ["In progress", count("IN_PROGRESS"), "text-amber-600"], ["Not done", count("NOT_DONE"), "text-red-600"], ["Dropped", count("DROPPED"), "text-gray-600"], ["Time spent", durLabel(spent) || "0m", "text-brand-600"]].map(([l, v, c]) => (
+          <div key={String(l)} className="rounded-xl border border-line bg-surface px-3 py-2"><div className="text-[10px] font-bold uppercase tracking-wider text-muted">{l}</div><div className={cx("font-display text-lg font-bold", String(c))}>{v}</div></div>
         ))}
       </div>
       {items.length === 0 && <div className="rounded-xl bg-canvas p-4 text-sm text-muted">Nothing was planned today.</div>}

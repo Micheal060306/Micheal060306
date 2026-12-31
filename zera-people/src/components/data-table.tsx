@@ -69,7 +69,7 @@ export function DataTable({ id, columns, rows, toolbar, empty = "No records yet.
         <div className="relative">
           <button type="button" onClick={() => setPicker(!picker)} className="btn-ghost btn-sm" aria-expanded={picker}><Columns3 size={14} /> Columns</button>
           {picker && (
-            <div className="absolute right-0 z-20 mt-2 w-56 rounded-2xl border border-line bg-white p-2 shadow-pop">
+            <div className="absolute right-0 z-20 mt-2 w-56 rounded-2xl border border-line bg-surface p-2 shadow-pop">
               {columns.map((c) => (
                 <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-canvas">
                   <input type="checkbox" checked={!hidden.includes(c.key)} onChange={() => toggleCol(c.key)} className="accent-brand-500" />{c.label}
@@ -84,7 +84,7 @@ export function DataTable({ id, columns, rows, toolbar, empty = "No records yet.
         <table className="table">
           <thead><tr>{shown.map((c) => (
             <th key={c.key} className={cx(c.align === "right" && "text-right", c.align === "center" && "text-center")}>
-              {c.nosort || c.key === "actions" ? c.label : (
+              {c.nosort || c.key === "actions" ? (c.label || <span className="sr-only">Actions</span>) : (
                 <button type="button" className="inline-flex items-center gap-1 uppercase" onClick={() => setSort(sort?.key === c.key ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: 1 })}>
                   {c.label}{sort?.key === c.key && (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
                 </button>
@@ -101,7 +101,7 @@ export function DataTable({ id, columns, rows, toolbar, empty = "No records yet.
         <span>{filtered.length ? `${cur * size + 1}–${Math.min(filtered.length, cur * size + size)} of ${filtered.length}` : "0 records"}</span>
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-1">Rows
-            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(0); }} className="rounded-lg border border-line bg-white px-1.5 py-1">
+            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(0); }} className="rounded-lg border border-line bg-surface px-1.5 py-1">
               {[10, 20, 50].map((n) => <option key={n}>{n}</option>)}
             </select>
           </label>

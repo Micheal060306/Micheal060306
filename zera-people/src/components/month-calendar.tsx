@@ -17,9 +17,9 @@ export function shiftMonth(m: string, n: number) {
 
 export function MonthNav({ month, base }: { month: string; base: string }) {
   return (
-    <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1">
+    <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
       <Link href={`${base}?month=${shiftMonth(month, -1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Previous month"><ChevronLeft size={16} /></Link>
-      <form action={base} className="contents"><input type="month" name="month" defaultValue={month} className="rounded-lg px-2 py-1 text-sm font-semibold" aria-label="Pick month" /></form>
+      <form action={base} className="contents"><input type="month" name="month" placeholder="YYYY-MM" pattern="\d{4}-\d{2}" title="Year and month, e.g. 2027-01" defaultValue={month} className="rounded-lg px-2 py-1 text-sm font-semibold" aria-label="Pick month" /></form>
       <Link href={`${base}?month=${shiftMonth(month, 1)}`} className="rounded-lg p-2 hover:bg-canvas" aria-label="Next month"><ChevronRight size={16} /></Link>
     </div>
   );

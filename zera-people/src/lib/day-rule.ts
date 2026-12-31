@@ -45,13 +45,21 @@ export async function isOffDay(user: { shiftId: string | null; locationId: strin
   return hol.length > 0 || (!extra.has(date) && dayWeight(date, s) === 0);
 }
 
+/** Minute of the day when check-in closes for this shift: the cutoff (11:00), but never earlier than 1 hour after the
+ *  shift starts, so a later shift (say 14:00–23:00) can still check in. null = no cutoff. */
+export function checkInCutoffMin(cut: string, shift: { start: string }) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cut)) return null;
+  return Math.max(hmToMin(cut), hmToMin(shift.start) + 60);
+}
+
 /** Check-in closes at the cutoff (11:00) on working days, unless the person is on approved first-half leave. Returns the reason, or "". */
 export async function checkInClosedReason(user: { id: string; shiftId: string | null; locationId: string | null }, date: string) {
-  const cut = (await getSettings()).checkInCutoff;
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cut) || minutesOfDay() < hmToMin(cut)) return "";
+  const cutMin = checkInCutoffMin((await getSettings()).checkInCutoff, await shiftFor(user));
+  if (cutMin === null || minutesOfDay() < cutMin) return "";
   if (await isOffDay(user, date)) return "";
   const firstHalf = await db.leaveRequest.findFirst({ where: { userId: user.id, status: "APPROVED", session: "FIRST_HALF", fromDate: date } });
-  return firstHalf ? "" : `Check-in closed at ${fmtHm(cut)}. Today counts as leave: apply leave, or raise a regularization if you were working.`;
+  const at = `${String(Math.floor(cutMin / 60)).padStart(2, "0")}:${String(cutMin % 60).padStart(2, "0")}`;
+  return firstHalf ? "" : `Check-in closed at ${fmtHm(at)}. Today counts as leave: apply leave, or raise a regularization if you were working.`;
 }
 
 /** Re-evaluate a completed day after something that changes it was decided (permission, half-day leave). */

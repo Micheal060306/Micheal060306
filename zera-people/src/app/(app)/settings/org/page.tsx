@@ -26,7 +26,7 @@ export default async function OrgSetup({ searchParams }: { searchParams: Promise
   return (
     <div>
       <PageHeader title="Organization setup" subtitle="Company profile, work locations and letter templates." />
-      <div className="mb-5 flex flex-wrap gap-2">{TABS.map(([k, l]) => <Link key={k} href={`?tab=${k}`} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 ring-inset ${tab === k ? "bg-ink text-white ring-ink" : "bg-white text-muted ring-line hover:text-ink"}`}>{l}</Link>)}</div>
+      <div className="mb-5 flex flex-wrap gap-2">{TABS.map(([k, l]) => <Link key={k} href={`?tab=${k}`} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 ring-inset ${tab === k ? "bg-ink text-white ring-ink" : "bg-surface text-muted ring-line hover:text-ink"}`}>{l}</Link>)}</div>
 
       {tab === "org" && <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Organization details" className="lg:col-span-2">
@@ -51,7 +51,7 @@ export default async function OrgSetup({ searchParams }: { searchParams: Promise
       </div>}
 
       {tab === "locations" && <Card title="Locations" action={<FormModal label="Add location" title="Add location" action={upsertLocation} className="btn-primary btn-sm" submitLabel="Save"><LocationFields /></FormModal>} pad={false}>
-        <div className="overflow-x-auto"><table className="table"><thead><tr><th>Location</th><th>Address</th><th>Coordinates</th><th>Employees</th><th /></tr></thead><tbody>
+        <div className="overflow-x-auto"><table className="table"><thead><tr><th>Location</th><th>Address</th><th>Coordinates</th><th>Employees</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {locations.map((l) => <tr key={l.id}><td className="font-medium">{l.name}<div className="text-xs text-muted">{l.state}</div></td><td className="max-w-72 text-muted">{l.address}</td><td className="text-xs text-muted">{l.lat != null ? `${l.lat}, ${l.lng}` : "—"}</td><td>{l._count.users}</td>
             <td><FormModal label="" title={`Edit ${l.name}`} action={upsertLocation} className="btn-ghost btn-sm" icon={<Pencil size={13} />} submitLabel="Save"><LocationFields l={l} /></FormModal></td></tr>)}
         </tbody></table></div>

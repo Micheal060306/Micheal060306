@@ -48,9 +48,9 @@ export default async function Holidays({ searchParams }: { searchParams: Promise
       )}
       <Card pad={false}>
         {list.length === 0 ? <p className="p-8 text-center text-sm text-muted">No holidays have been added for {year} yet.</p> : (
-          <table className="table"><thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Classification</th><th>Location</th><th />{admin && <th />}</tr></thead><tbody>
+          <table className="table"><thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Classification</th><th>Location</th><th><span className="sr-only">Actions</span></th>{admin && <th><span className="sr-only">Actions</span></th>}</tr></thead><tbody>
             {list.map((h) => (
-              <tr key={h.id} className={h.date < today ? "opacity-60" : ""}>
+              <tr key={h.id} className={h.date < today ? "bg-canvas/60 [&_td]:text-muted" : ""}>
                 <td className="font-medium">{fmtDate(h.date)}</td><td className="text-muted">{fmtDate(h.date, { weekday: "long" })}</td><td>{h.name}</td>
                 <td><Badge tone={h.classification === "RESTRICTED" ? "blue" : "sun"}>{h.classification === "RESTRICTED" ? "Restricted" : "Company"}</Badge></td>
                 <td className="text-muted">{h.location?.name ?? "All locations"}</td>

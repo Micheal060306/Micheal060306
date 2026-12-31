@@ -24,7 +24,7 @@ export default async function Directory({ searchParams }: { searchParams: Promis
     <div>
       <PageHeader title="Department Directory" subtitle="Browse departments and the people in them." />
       <div className="grid gap-5 md:grid-cols-[260px_1fr]">
-        <Card pad={false}><nav className="p-2">{roots.map((d) => <Item key={d.id} d={d} depth={0} />)}</nav></Card>
+        <Card pad={false}><nav className="p-2" aria-label="Departments">{roots.map((d) => <Item key={d.id} d={d} depth={0} />)}</nav></Card>
         <div className="space-y-4">
           {current && (
             <div className="card flex flex-wrap items-center gap-4 p-5">

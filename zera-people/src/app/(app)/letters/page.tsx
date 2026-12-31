@@ -54,7 +54,7 @@ export default async function Letters({ searchParams }: { searchParams: Promise<
       </div>
       <Card title="My requests" pad={false}>
         {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">No letter requests yet.</p> : (
-          <table className="table"><thead><tr><th>Letter</th><th>Reason</th><th>Requested</th><th>Status</th><th /></tr></thead><tbody>
+          <table className="table"><thead><tr><th>Letter</th><th>Reason</th><th>Requested</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {rows.map((r) => {
               const d = JSON.parse(r.data) as { reason?: string; otherReason?: string };
               return (

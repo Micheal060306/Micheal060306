@@ -27,7 +27,7 @@ export default async function ReportView({ params, searchParams }: { params: Pro
         <button className="btn-ghost">Apply</button>
       </form>}
       <Card pad={false}>
-        <div className="max-h-[70vh] overflow-auto">
+        <div className="max-h-[70vh] overflow-auto" tabIndex={0} role="region" aria-label="Report table">
           <table className="table"><thead className="sticky top-0"><tr>{data.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>
             {data.rows.slice(0, 500).map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className="whitespace-nowrap">{v}</td>)}</tr>)}
             {data.rows.length === 0 && <tr><td colSpan={data.columns.length} className="py-8 text-center text-muted">No data for this period.</td></tr>}

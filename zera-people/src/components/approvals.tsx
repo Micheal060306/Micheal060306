@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
 import { decide, type Kind } from "@/app/actions/approvals";
-import { Avatar, Badge, Empty, Status } from "./ui";
+import { Avatar, Badge, Empty, Status, onColor } from "./ui";
 
 export type Item = { kind: Kind; kindLabel: string; id: string; name: string; photo: string | null; empCode: string; title: string; detail: string; reason: string; status: string; when: string; color?: string };
 
@@ -24,7 +24,7 @@ function Row({ r, readOnly }: { r: Item; readOnly: boolean }) {
           <span className="font-semibold">{r.name}</span>
           <span className="text-xs text-muted">{r.empCode}</span>
           <Badge tone="brand">{r.kindLabel}</Badge>
-          {r.color ? <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: r.color }}>{r.title}</span> : r.title !== r.kindLabel && <span className="text-sm font-medium">{r.title}</span>}
+          {r.color ? <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: r.color, color: onColor(r.color) }}>{r.title}</span> : r.title !== r.kindLabel && <span className="text-sm font-medium">{r.title}</span>}
         </div>
         <div className="mt-1 text-sm">{r.detail}</div>
         {r.reason && <p className="mt-0.5 text-sm text-muted">“{r.reason}”</p>}

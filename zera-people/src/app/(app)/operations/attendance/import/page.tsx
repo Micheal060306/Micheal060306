@@ -19,7 +19,7 @@ export default async function AttendanceImportExport({ searchParams }: { searchP
   return (
     <div>
       <PageHeader title="Check-in / check-out import & export" subtitle="Bring in records from a biometric device or spreadsheet, or export a month. Imported days are marked as source “biometric”."
-        actions={<form className="flex gap-2"><input type="month" name="month" defaultValue={month} className="input w-44" /><button className="btn-ghost">View</button></form>} />
+        actions={<form className="flex gap-2"><input type="month" name="month" placeholder="YYYY-MM" pattern="\d{4}-\d{2}" title="Year and month, e.g. 2027-01" defaultValue={month} className="input w-44" aria-label="Month" /><button className="btn-ghost">View</button></form>} />
       <DataTable id="ops-att-export" exportName={`attendance-${month}`} logged empty="No attendance in this month."
         columns={[{ key: "empCode", label: "Employee ID" }, { key: "name", label: "Employee" }, { key: "date", label: "Date" }, { key: "in", label: "Check-in" }, { key: "out", label: "Check-out" }, { key: "hours", label: "Hours" }, { key: "source", label: "Source" }, { key: "status", label: "Status" }]}
         rows={rows.map((a) => ({

@@ -18,7 +18,7 @@ export default async function ApprovalSettings() {
             {FORMS.map(([k, l]) => (
               <tr key={k}><td className="font-medium">{l}</td><td>
                 {k === "LETTER" || k === "EXIT" ? <span className="text-sm">HR only <span className="text-xs text-muted">(fixed)</span></span> : (
-                  <select name={k} defaultValue={route[k]} className="input w-72 py-1.5 text-sm"><option value="MANAGER">Reporting manager (HR can also approve)</option><option value="HR">HR only</option></select>
+                  <select name={k} defaultValue={route[k]} className="input w-72 py-1.5 text-sm" aria-label={`Approver for ${l}`}><option value="MANAGER">Reporting manager (HR can also approve)</option><option value="HR">HR only</option></select>
                 )}
               </td></tr>
             ))}

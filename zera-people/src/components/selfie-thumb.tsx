@@ -16,7 +16,7 @@ export function SelfieThumb({ k, size = 32 }: { k: string; size?: number }) {
           <div className="relative">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt="Selfie" className="max-h-[80vh] rounded-3xl shadow-pop" />
-            <button className="absolute -right-3 -top-3 rounded-full bg-white p-2 shadow-pop" aria-label="Close"><X size={16} /></button>
+            <button className="absolute -right-3 -top-3 rounded-full bg-surface p-2 shadow-pop" aria-label="Close"><X size={16} /></button>
           </div>
         </div>
       )}

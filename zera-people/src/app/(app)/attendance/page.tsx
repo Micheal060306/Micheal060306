@@ -79,7 +79,7 @@ export default async function AttendanceSummary({ searchParams }: { searchParams
           })}
         </ul>
       </Card>
-      <p className="text-xs text-muted">The shaded band is your shift. Location is shown for reference only. Missed a punch? <Link href="/attendance/regularization?new=1" className="text-brand-600 hover:underline">Request regularization</Link>.</p>
+      <p className="text-xs text-muted">The shaded band is your shift. Location is shown for reference only. Missed a punch? <Link href="/attendance/regularization?new=1" className="text-brand-600 underline underline-offset-2">Request regularization</Link>.</p>
     </div>
   );
 }

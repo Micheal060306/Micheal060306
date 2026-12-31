@@ -27,7 +27,7 @@ export default async function Timesheets() {
         </FormModal>} />
       <Card pad={false}>
         {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">No timesheets yet.</p> : (
-          <table className="table"><thead><tr><th>Timesheet</th><th>Period</th><th>Logs</th><th>Total hours</th><th>Submitted</th><th>Status</th><th /></tr></thead><tbody>
+          <table className="table"><thead><tr><th>Timesheet</th><th>Period</th><th>Logs</th><th>Total hours</th><th>Submitted</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {rows.map((t) => (
               <tr key={t.id}><td className="font-medium">{t.name}{t.remark && <div className="text-xs text-muted">Note: {t.remark}</div>}</td><td>{fmtDate(t.fromDate, { day: "numeric", month: "short" })} – {fmtDate(t.toDate)}</td>
                 <td>{t._count.logs}</td><td className="font-semibold">{fmtDuration(t.minutes)}</td><td className="text-muted">{fmtDate(dateKey(t.createdAt))}</td><td><Status s={t.status} /></td>

@@ -26,10 +26,10 @@ export default async function TeamAttendance({ searchParams }: { searchParams: P
   return (
     <div>
       <PageHeader title="Team Attendance" subtitle={`${fmtDate(date, { weekday: "long", day: "numeric", month: "long" })} · ${users.length} people`}
-        actions={<form className="flex gap-2"><input type="date" name="date" defaultValue={date} max={today} className="input" /><button className="btn-ghost">Go</button></form>} />
+        actions={<form className="flex gap-2"><input type="date" name="date" defaultValue={date} max={today} className="input" aria-label="Date" /><button className="btn-ghost">Go</button></form>} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {cols.map((c) => (
-          <div key={c.key} className="rounded-2xl bg-white/60 p-3 ring-1 ring-line">
+          <div key={c.key} className="rounded-2xl bg-surface/60 p-3 ring-1 ring-line">
             <div className="mb-3 flex items-center gap-2 px-1 text-sm font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${c.tone}`} />{c.title}<span className="ml-auto rounded-full bg-canvas px-2 text-xs text-muted">{c.items.length}</span></div>
             <div className="space-y-2">
               {c.items.map((u) => {

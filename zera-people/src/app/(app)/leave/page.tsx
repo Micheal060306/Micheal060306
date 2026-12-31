@@ -10,7 +10,7 @@ import { YearNav } from "@/components/year-nav";
 import { pickYear } from "@/lib/year";
 import { upcomingRestricted } from "@/lib/rh-dates";
 import { FormModal, WithdrawButton } from "@/components/request-bits";
-import { Card, PageHeader, Status } from "@/components/ui";
+import { Card, PageHeader, Status, onColor } from "@/components/ui";
 
 const SESSION: Record<string, string> = { FULL: "", FIRST_HALF: " · First half", SECOND_HALF: " · Second half" };
 
@@ -23,17 +23,19 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
   const win = { minDate: Number(cfg.requestPastDays) ? addDays(today, -Number(cfg.requestPastDays)) : undefined, maxDate: Number(cfg.requestFutureDays) ? addDays(today, Number(cfg.requestFutureDays)) : undefined };
   const thisYear = Number(today.slice(0, 4));
   const year = pickYear(sp.year);
-  const [balances, requests, holidays, credits, rhDates] = await Promise.all([
+  const [balances, requests, ahead, holidays, credits, rhDates] = await Promise.all([
     balancesFor(me.id, year),
     db.leaveRequest.findMany({ where: { userId: me.id, fromDate: { startsWith: String(year) } }, include: { leaveType: true }, orderBy: { fromDate: "desc" } }),
+    // Upcoming leave across the year end too (in late December, January leave is "upcoming").
+    year === thisYear ? db.leaveRequest.findMany({ where: { userId: me.id, toDate: { gte: today }, status: { in: ["PENDING", "APPROVED"] } }, include: { leaveType: true }, orderBy: { fromDate: "asc" } }) : Promise.resolve(null),
     db.holiday.findMany({ where: { date: year === thisYear ? { gte: today } : { gte: today, startsWith: String(year) }, classification: { not: "WORKING" }, OR: [{ locationId: null }, { locationId: me.locationId }] }, orderBy: { date: "asc" }, take: 6 }),
     db.leaveCredit.findMany({ where: { userId: me.id, year }, include: { leaveType: true }, orderBy: { quarter: "asc" } }),
     upcomingRestricted(today, me.locationId),
   ]);
-  const upcoming = requests.filter((r) => r.toDate >= today && ["PENDING", "APPROVED"].includes(r.status)).reverse();
-  const past = requests.filter((r) => !upcoming.includes(r));
+  const upcoming = ahead ?? requests.filter((r) => r.toDate >= today && ["PENDING", "APPROVED"].includes(r.status)).reverse();
+  const past = requests.filter((r) => !upcoming.some((u) => u.id === r.id));
   const booked = balances.reduce((a, b) => a + b.used, 0);
-  const canApply = year === thisYear;
+  const canApply = year === thisYear || year === thisYear + 1; // next year's view too (late December)
 
   return (
     <div className="space-y-5">
@@ -49,7 +51,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
           <div key={b.type.id} className="card overflow-hidden">
             <div className="h-1.5" style={{ background: b.type.color }} />
             <div className="p-5">
-              <div className="flex items-center justify-between"><span className="text-sm font-semibold">{b.type.name}{"half" in b && b.half && <span className="ml-1.5 text-xs font-normal text-muted">{b.half}</span>}</span><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: b.type.color }}>{b.type.code}</span></div>
+              <div className="flex items-center justify-between"><span className="text-sm font-semibold">{b.type.name}{"half" in b && b.half && <span className="ml-1.5 text-xs font-normal text-muted">{b.half}</span>}</span><span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: b.type.color, color: onColor(b.type.color) }}>{b.type.code}</span></div>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div><div className="text-xs text-muted">Available</div><div className="font-display text-2xl font-bold">{"event" in b && b.event ? (b.event.left ? b.event.perOccasion : 0) : b.type.paid ? b.available : "∞"}</div></div>
                 <div><div className="text-xs text-muted">Booked</div><div className="font-display text-2xl font-bold text-muted">{b.used}</div></div>

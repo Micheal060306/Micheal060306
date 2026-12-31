@@ -23,7 +23,7 @@ export default async function TimesheetOps({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader title="Timesheet overview" subtitle="Hours logged across the organization."
-        actions={<form className="flex gap-2"><input type="month" name="month" defaultValue={month} className="input w-44" /><button className="btn-ghost">View</button></form>} />
+        actions={<form className="flex gap-2"><input type="month" name="month" placeholder="YYYY-MM" pattern="\d{4}-\d{2}" title="Year and month, e.g. 2027-01" defaultValue={month} className="input w-44" aria-label="Month" /><button className="btn-ghost">View</button></form>} />
       <div className="mb-5 grid grid-cols-3 gap-3 sm:gap-4">
         <Stat label="Logged" value={fmtDuration(total)} /><Stat label="Billable" value={fmtDuration(billable)} accent="green" hint={total ? `${Math.round((billable / total) * 100)}%` : ""} />
         <Stat label="Timesheets pending" value={sheets.filter((s) => s.status === "PENDING").length} accent="sun" />

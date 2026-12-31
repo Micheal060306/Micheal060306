@@ -51,7 +51,7 @@ export default async function Jobs() {
         actions={admin && projects.length > 0 && <FormModal label="Add job" title="Add a job" action={upsertJob} submitLabel="Save"><JobFields projects={projects} users={users} /></FormModal>} />
       <Card pad={false}>
         {visible.length === 0 ? <p className="p-8 text-center text-sm text-muted">No jobs yet.</p> : (
-          <div className="overflow-x-auto"><table className="table"><thead><tr><th>Job</th><th>Project</th><th>Schedule</th><th>Assignees</th><th>Logged / budget</th><th>Status</th>{admin && <th />}</tr></thead><tbody>
+          <div className="overflow-x-auto"><table className="table"><thead><tr><th>Job</th><th>Project</th><th>Schedule</th><th>Assignees</th><th>Logged / budget</th><th>Status</th>{admin && <th><span className="sr-only">Actions</span></th>}</tr></thead><tbody>
             {visible.map((j) => {
               const logged = sums.find((s) => s.jobId === j.id)?._sum.minutes ?? 0;
               const pct = j.hours ? Math.min(100, (logged / 60 / j.hours) * 100) : 0;

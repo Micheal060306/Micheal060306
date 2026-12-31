@@ -33,7 +33,7 @@ export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow,
         <div className="absolute inset-0 bg-[radial-gradient(90%_120%_at_10%_0%,rgba(139,61,255,0.7),transparent_60%),radial-gradient(60%_100%_at_100%_100%,rgba(255,201,60,0.35),transparent_60%)]" />
       </div>
       <div className="relative z-10 -mt-12 flex flex-col items-center px-5 pb-5 text-center">
-        <div className="rounded-full bg-white p-1 shadow-card"><Avatar name={user.name} photo={user.photo} size={88} /></div>
+        <div className="rounded-full bg-surface p-1 shadow-card"><Avatar name={user.name} photo={user.photo} size={88} /></div>
         <div className="mt-3 text-xs font-semibold text-muted">{user.empCode}</div>
         <div className="font-display text-lg font-bold">{user.name}</div>
         <div className="text-sm text-muted">{user.designation}</div>
@@ -47,7 +47,7 @@ export function PunchCard({ user, state, checkInAt, checkOutLabel, mapUrl, flow,
         <div className="mt-4 w-full">
           {closedNote && state !== "out" && <div className="rounded-xl bg-amber-50 px-3 py-3 text-left text-xs font-semibold text-amber-800">{closedNote}
             <div className="mt-2 flex gap-2"><a href="/leave?apply=1" className="btn-ghost btn-sm">Apply leave</a><a href={`/attendance/regularization?new=1`} className="btn-ghost btn-sm">Regularize</a></div></div>}
-          {!closedNote && state === "none" && <button onClick={() => setOpen("in")} className="pulse-ring flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-semibold text-white hover:bg-emerald-600"><Fingerprint size={18} /> Check-in</button>}
+          {!closedNote && state === "none" && <button onClick={() => setOpen("in")} className="pulse-ring flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 font-semibold text-white hover:bg-emerald-800"><Fingerprint size={18} /> Check-in</button>}
           {!closedNote && state === "in" && <button onClick={() => setOpen("out")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500 py-3 font-semibold text-white hover:bg-red-600"><LogOut size={18} /> Check-out</button>}
           {state === "out" && <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-50 py-3 text-sm font-semibold text-emerald-700"><CheckCircle2 size={18} /> Checked out</div>}
         </div>

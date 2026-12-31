@@ -28,7 +28,7 @@ export default async function CustomizeBalance({ searchParams }: { searchParams:
     <div>
       <PageHeader title="Customize balance" subtitle="Add or deduct days for one employee. Every change notifies them and is recorded."
         actions={<form className="flex flex-wrap gap-2">
-          <select name="type" defaultValue={type?.id} className="input w-48">{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <select name="type" defaultValue={type?.id} className="input w-48" aria-label="Leave type">{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           <input type="number" name="year" min={1900} max={2200} defaultValue={year} className="input w-28" aria-label="Year" />
           <button className="btn-ghost">View</button>
         </form>} />

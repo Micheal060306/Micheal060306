@@ -30,7 +30,7 @@ export default async function Permission({ searchParams }: { searchParams: Promi
         <div className="h-2 rounded-full bg-line"><div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} /></div></div>}
       <Card pad={false}>
         {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">No permission requests.</p> : (
-          <table className="table"><thead><tr><th>Date</th><th>Time</th><th>Duration</th><th>Reason</th><th>Status</th><th /></tr></thead><tbody>
+          <table className="table"><thead><tr><th>Date</th><th>Time</th><th>Duration</th><th>Reason</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {rows.map((r) => <tr key={r.id}><td className="font-medium">{fmtDate(r.date)}</td><td>{r.fromTime} – {r.toTime}</td><td>{minToHm(r.minutes)} h</td><td className="max-w-60 truncate text-muted">{r.reason}</td><td><Status s={r.status} /></td><td>{r.status === "PENDING" && <WithdrawButton kind="PERMISSION" id={r.id} />}</td></tr>)}
           </tbody></table>
         )}

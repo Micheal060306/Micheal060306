@@ -21,7 +21,7 @@ export default async function ApprovalsOps({ searchParams }: { searchParams: Pro
       <div className="mb-4 flex flex-wrap gap-2">
         {KINDS.map((k) => {
           const n = k === "ALL" ? all.length : all.filter((i) => i.kind === k).length;
-          return <a key={k} href={`?status=${status.toLowerCase()}&kind=${k}`} className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${kind === k ? "bg-brand-500 text-white ring-brand-500" : "bg-white text-muted ring-line hover:text-ink"}`}>{k === "ALL" ? "All" : kindLabel(k)}{n > 0 && ` (${n})`}</a>;
+          return <a key={k} href={`?status=${status.toLowerCase()}&kind=${k}`} className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${kind === k ? "bg-brand-500 text-white ring-brand-500" : "bg-surface text-muted ring-line hover:text-ink"}`}>{k === "ALL" ? "All" : kindLabel(k)}{n > 0 && ` (${n})`}</a>;
         })}
       </div>
       <Card pad={false}>{status === "PENDING" ? <BulkApprovals items={items} /> : <ApprovalList readOnly items={items} />}</Card>

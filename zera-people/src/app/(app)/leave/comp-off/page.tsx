@@ -39,7 +39,7 @@ export default async function CompOffPage({ searchParams }: { searchParams: Prom
       <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
         <Card pad={false}>
           {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">No comp-off requests yet.</p> : (
-            <div className="overflow-x-auto"><table className="table"><thead><tr><th>Worked on</th><th>Duration</th><th>Time</th><th>Expires</th><th>Reason</th><th>Status</th><th /></tr></thead><tbody>
+            <div className="overflow-x-auto"><table className="table"><thead><tr><th>Worked on</th><th>Duration</th><th>Time</th><th>Expires</th><th>Reason</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
               {rows.map((r) => (
                 <tr key={r.id}><td>{fmtDate(r.workedDate)}</td><td>{r.duration === 1 ? "Full day" : "Half day"}</td><td className="text-muted">{r.fromTime}–{r.toTime}</td>
                   <td className={r.expiryDate < today ? "text-red-600" : ""}>{fmtDate(r.expiryDate)}</td><td className="max-w-48 truncate text-muted">{r.reason}</td><td><Status s={r.status} /></td>

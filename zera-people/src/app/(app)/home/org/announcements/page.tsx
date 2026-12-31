@@ -34,7 +34,7 @@ export default async function Announcements() {
                 <div className="flex items-start gap-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sun-100 text-amber-700"><Megaphone size={18} /></span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{a.title}</h3>{a.ackRequired && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-600">Acknowledgement required</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{a.title}</h2>{a.ackRequired && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-600">Acknowledgement required</span>}</div>
                     <div className="text-xs text-muted">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(a.createdAt)}</div>
                     <p className="mt-2 whitespace-pre-wrap text-sm text-ink/80">{a.body}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-3">

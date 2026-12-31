@@ -33,7 +33,7 @@ export function WelcomeTour({ firstName, orgName, admin, shift, rules, requests 
   const done = () => { setOpen(false); start(() => finishWelcome()); };
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="tour-title" className="fade-up relative w-full max-w-md overflow-hidden rounded-t-3xl bg-white shadow-pop sm:rounded-3xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="tour-title" className="fade-up relative w-full max-w-md overflow-hidden rounded-t-3xl bg-surface shadow-pop sm:rounded-3xl">
         <button onClick={done} className="absolute right-3 top-3 z-10 rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Skip the tour"><X size={18} /></button>
         <div className="relative flex h-44 items-center justify-center bg-night text-sun-400">
           <div className="pointer-events-none absolute -left-10 -top-16 h-48 w-48 rounded-full bg-brand-500/40 blur-3xl" />

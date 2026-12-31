@@ -11,7 +11,7 @@ export function FileTable({ files, canDelete, total }: { files: FileRow[]; canDe
   return (
     <div className="overflow-x-auto">
       <table className="table">
-        <thead><tr><th>File</th><th>Folder</th><th>Size</th><th>Uploaded</th><th>Acknowledgement</th><th /></tr></thead>
+        <thead><tr><th>File</th><th>Folder</th><th>Size</th><th>Uploaded</th><th>Acknowledgement</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {files.map((f) => (
             <tr key={f.id}>

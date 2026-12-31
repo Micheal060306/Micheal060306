@@ -28,7 +28,7 @@ export default async function LeaveRequests({ searchParams }: { searchParams: Pr
       </form>
       <Card pad={false}>
         {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">No leave requests match.</p> : (
-          <div className="overflow-x-auto"><table className="table"><thead><tr><th>Leave type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Applied on</th><th>Status</th><th /></tr></thead><tbody>
+          <div className="overflow-x-auto"><table className="table"><thead><tr><th>Leave type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Applied on</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {rows.map((r) => (
               <tr key={r.id}>
                 <td><span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: r.leaveType.color }} />{r.leaveType.name}</td>

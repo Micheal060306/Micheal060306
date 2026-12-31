@@ -32,7 +32,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         <div className="flex flex-wrap items-end gap-5 px-6 pb-5">
           <div className="-mt-12 rounded-full ring-4 ring-white"><Avatar name={u.name} photo={u.photo} size={96} /></div>
           <div className="flex-1 pt-3">
-            <div className="font-display text-xl font-bold">{u.name}</div>
+            <h1 className="font-display text-xl font-bold">{u.name}</h1>
             <div className="text-sm text-muted">{u.empCode} · {u.designation}{u.department ? ` · ${u.department.name}` : ""}</div>
             <div className="mt-2 flex flex-wrap gap-2"><Badge tone="brand">{ROLE[u.role] ?? u.role}</Badge><Badge>{u.employeeType.toLowerCase()}</Badge>{!u.active && <Badge tone="red">Inactive</Badge>}</div>
           </div>

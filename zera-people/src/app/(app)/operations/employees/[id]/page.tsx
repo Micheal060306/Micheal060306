@@ -40,7 +40,7 @@ export default async function EditEmployee({ params }: { params: Promise<{ id: s
       <ActionForm action={upsertEmployee} className="space-y-4">
         <EmployeeFields e={e} depts={depts} locations={locations} shifts={shifts} managers={managers} designations={designations}
           canSuper={me.role === "SUPER_ADMIN"} sensitive={decryptJson<Sensitive>(e.sensitive?.data, {})} />
-        <div className="sticky bottom-20 z-10 flex justify-end gap-2 rounded-2xl bg-white/90 p-3 shadow-pop backdrop-blur lg:bottom-4">
+        <div className="sticky bottom-20 z-10 flex justify-end gap-2 rounded-2xl bg-surface/90 p-3 shadow-pop backdrop-blur lg:bottom-4">
           <Link href={`/profile?id=${e.id}`} className="btn-ghost">View profile</Link>
           <Submit>Save changes</Submit>
         </div>

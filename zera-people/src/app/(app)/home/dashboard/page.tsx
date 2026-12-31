@@ -38,8 +38,8 @@ export default async function Dashboard() {
     ) : <p className="px-5 py-8 text-center text-sm text-muted">No new hires in the last 30 days.</p> },
     { key: "leave", title: "Leave Report", node: (
       <div className="grid grid-cols-2 gap-3 p-5">
-        <div className="rounded-xl bg-red-50 p-3"><div className="text-xs font-semibold text-red-600">Absent</div><div className="font-display text-2xl font-bold">{absent}</div></div>
-        {balances.map((b) => <div key={b.type.id} className="rounded-xl bg-canvas p-3"><div className="truncate text-xs font-semibold" style={{ color: b.type.color }}>{b.type.name}</div><div className="font-display text-2xl font-bold">{b.type.paid ? b.available : "—"}</div><div className="text-[11px] text-muted">available</div></div>)}
+        <div className="rounded-xl bg-red-50 p-3"><div className="text-xs font-semibold text-red-700">Absent</div><div className="font-display text-2xl font-bold">{absent}</div></div>
+        {balances.map((b) => <div key={b.type.id} className="rounded-xl bg-canvas p-3"><div className="flex items-center gap-1.5 truncate text-xs font-semibold"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: b.type.color }} aria-hidden />{b.type.name}</div><div className="font-display text-2xl font-bold">{b.type.paid ? b.available : "—"}</div><div className="text-[11px] text-muted">available</div></div>)}
       </div>
     ) },
     { key: "news", title: "Announcements", wide: true, node: news.length ? (
@@ -52,5 +52,5 @@ export default async function Dashboard() {
       <ul className="space-y-1 p-3">{[["Apply leave", "/leave?apply=1"], ["Time logs", "/time"], ["Attendance summary", "/attendance"], ["My tasks", "/tasks"], ["Request a letter", "/letters"]].map(([l, h]) => <li key={h}><Link href={h} className="block rounded-lg px-3 py-2 text-sm hover:bg-brand-50">{l}</Link></li>)}</ul>
     ) },
   ];
-  return <WidgetGrid widgets={widgets} />;
+  return <><h1 className="sr-only">Dashboard</h1><WidgetGrid widgets={widgets} /></>;
 }

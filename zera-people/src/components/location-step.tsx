@@ -154,7 +154,7 @@ export function LocationStep({ geo, mode, office }: {
     <div className="space-y-4">
       <div className="flex items-start gap-4 rounded-2xl border border-line p-4">
         <span className={cx("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl",
-          loc ? "bg-emerald-50 text-emerald-600" : fail ? "bg-amber-50 text-amber-600" : "bg-brand-50 text-brand-500")}>
+          loc ? "bg-emerald-50 text-emerald-700" : fail ? "bg-amber-50 text-amber-600" : "bg-brand-50 text-brand-500")}>
           {busy ? <Loader2 className="animate-spin" size={22} /> : fail ? <AlertTriangle size={22} /> : <MapPin size={22} />}
         </span>
         <div className="min-w-0 flex-1" aria-live="polite">

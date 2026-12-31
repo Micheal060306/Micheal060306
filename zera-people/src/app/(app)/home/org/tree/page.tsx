@@ -8,7 +8,7 @@ function Node({ n, kids, me }: { n: N; kids: Map<string, N[]>; me: string }) {
   const children = kids.get(n.id) ?? [];
   return (
     <li className="relative">
-      <div className={`inline-flex min-w-56 items-center gap-3 rounded-2xl border bg-white px-4 py-3 shadow-sm ${n.id === me ? "border-brand-400 ring-4 ring-brand-100" : "border-line"}`}>
+      <div className={`inline-flex min-w-56 items-center gap-3 rounded-2xl border bg-surface px-4 py-3 shadow-sm ${n.id === me ? "border-brand-400 ring-4 ring-brand-100" : "border-line"}`}>
         <Avatar name={n.name} photo={n.photo} size={38} />
         <div className="text-left"><div className="text-sm font-semibold">{n.name}</div><div className="text-xs text-muted">{n.designation}{n.department ? ` · ${n.department.name}` : ""}</div></div>
         {children.length > 0 && <span className="ml-auto rounded-full bg-canvas px-2 py-0.5 text-[10px] font-semibold text-muted">{children.length}</span>}

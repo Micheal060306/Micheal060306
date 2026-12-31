@@ -32,7 +32,7 @@ export default async function Regularization({ searchParams }: { searchParams: P
         </FormModal>} />
       <Card pad={false}>
         {rows.length === 0 ? <p className="p-8 text-center text-sm text-muted">No regularization requests.</p> : (
-          <div className="overflow-x-auto"><table className="table"><thead><tr><th>Date</th><th>Recorded</th><th>Requested</th><th>Reason</th><th>Status</th><th /></tr></thead><tbody>
+          <div className="overflow-x-auto"><table className="table"><thead><tr><th>Date</th><th>Recorded</th><th>Requested</th><th>Reason</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {rows.map((r) => {
               const a = atts.find((x) => x.date === r.date);
               return (

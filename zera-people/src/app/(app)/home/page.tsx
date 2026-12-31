@@ -55,6 +55,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
   return (
     <>
+    <h1 className="sr-only">Home</h1>
     {guide && <SetupReminder g={guide} orgName={s.orgName} />}
     <InstallBanner />
     <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
@@ -107,7 +108,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
         {tab === "feeds" ? <div className="space-y-4"><BirthdayBanner meId={user.id} departmentId={null} people={await birthdaysOn(today)} /><Wall posts={posts} departmentId={null} placeholder="Post to the organization wall…" /></div> : (
           <>
-            <div className="card flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-brand-50 to-white p-5">
+            <div className="card flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-brand-50 to-surface p-5">
               <div>
                 <div className="font-display text-xl font-bold">{greet}, {user.name.split(" ")[0]}</div>
                 <div className="mt-1 text-sm text-muted">
@@ -125,7 +126,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                     <div className="text-[11px] font-semibold uppercase text-muted">{DAY[weekday(d.date)]}</div>
                     <div className="font-display text-lg font-bold">{Number(d.date.slice(8))}</div>
                     <div className="mt-1 truncate text-[10px] font-semibold">
-                      {d.att?.status === "ABSENT" ? <span className="text-red-500" title="No check-out">Absent</span> : d.att ? <span className="text-emerald-600">{fmtDuration(d.att.workMinutes || 0) === "0h" && !d.att.checkOutAt ? "In" : fmtDuration(d.att.workMinutes)}</span>
+                      {d.att?.status === "ABSENT" ? <span className="text-red-500" title="No check-out">Absent</span> : d.att ? <span className="text-emerald-700">{fmtDuration(d.att.workMinutes || 0) === "0h" && !d.att.checkOutAt ? "In" : fmtDuration(d.att.workMinutes)}</span>
                         : d.status === "WEEKOFF" ? <span className="text-muted">Weekend</span>
                         : d.status === "HOLIDAY" ? <span className="text-amber-700">Holiday</span>
                         : d.status === "LEAVE" ? <span className="text-brand-600">Leave</span>
@@ -147,6 +148,6 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 }
 
 function StatusDot({ s }: { s: string }) {
-  const tone = s === "In" ? "text-emerald-600" : s === "Checked out" ? "text-muted" : "text-amber-700";
+  const tone = s === "In" ? "text-emerald-700" : s === "Checked out" ? "text-muted" : "text-amber-700";
   return <span className={cx("flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold", tone)}><span className={cx("h-1.5 w-1.5 rounded-full", s === "In" ? "bg-emerald-500" : s === "Checked out" ? "bg-gray-400" : "bg-sun-400")} />{s}</span>;
 }
