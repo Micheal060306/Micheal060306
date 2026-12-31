@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+/* dark: utilities follow the theme switch (html.dark), not only the system setting */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+
+  --color-ink: #07050d;
+  --color-night: #110c22;
+  --color-night-2: #1d1638;
+  --color-canvas: #f6f5fa;
+  --color-surface: #ffffff; /* cards, inputs, menus */
+  --color-line: #eceaf3;
+  --color-muted: #6b6880;
+
+  --color-brand-50: #f5f0ff;
+  --color-brand-100: #ebe0ff;
+  --color-brand-200: #d9c4ff;
+  --color-brand-300: #c9a6ff;
+  --color-brand-400: #a970ff;
+  --color-brand-500: #8b3dff;
+  --color-brand-600: #7429e6;
+  --color-brand-700: #5c1fba;
+
+  --color-sun-100: #fff4d6;
+  --color-sun-300: #ffdd85;
+  --color-sun-400: #ffc93c;
+  --color-sun-600: #d99a00;
+
+  --shadow-card: 0 1px 2px rgba(17, 12, 34, 0.04), 0 4px 16px -6px rgba(17, 12, 34, 0.08);
+  --shadow-pop: 0 20px 50px -12px rgba(17, 12, 34, 0.35);
+}
+
+html, body { background: var(--color-canvas); color: var(--color-ink); }
+html { color-scheme: light; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-surface shadow-card; }
+  .btn-primary { @apply btn bg-brand-500 text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500; }
+  .btn-sun { @apply btn bg-sun-400 text-ink hover:bg-sun-300; }
+  .btn-ghost { @apply btn border border-line bg-surface text-ink hover:bg-brand-50 hover:border-brand-200; }
+  .btn-danger { @apply btn border border-red-200 bg-surface text-red-600 hover:bg-red-50; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+  .input { @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand-400 focus:ring-4 focus:ring-brand-100; }
+  .label { @apply mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wide; }
+  .table { @apply w-full text-sm; }
+  .table th { @apply bg-canvas px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted; }
+  .table td { @apply border-t border-line px-4 py-3 align-middle; }
+  .table tr:hover td { @apply bg-brand-50/40; }
+}
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(139, 61, 255, 0.45); } 100% { box-shadow: 0 0 0 18px rgba(139, 61, 255, 0); } }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .pulse-ring, .fade-up { animation: none; } }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .letter, .letter * { visibility: visible; }
+  .letter { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+}
+
+/* Zera check-in / check-out moment (the mascot itself is an animated, transparent image) */
+@keyframes zera-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes zera-enter { from { opacity: 0; transform: translateY(24px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes zera-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: .8; } }
+@keyframes zera-rise { 0% { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: .8; } 100% { transform: translateY(-105vh) scale(1); opacity: 0; } }
+@keyframes zera-bubble { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+.zera-backdrop { animation: zera-fade .25s ease-out; }
+.zera-enter { animation: zera-enter .45s cubic-bezier(.3,1.3,.5,1) both; }
+.zera-confetti { animation-name: zera-confetti; animation-timing-function: linear; animation-fill-mode: both; }
+.zera-rise { animation-name: zera-rise; animation-timing-function: ease-out; animation-iteration-count: infinite; }
+.zera-bubble { opacity: 0; animation: zera-bubble .4s .3s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .zera-backdrop, .zera-enter, .zera-bubble { animation: none; opacity: 1; }
+  .zera-confetti, .zera-rise { display: none; }
+}
+@keyframes zera-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-14px) rotate(2deg); } }
+.zera-float { animation: zera-float 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .zera-float { animation: none; } }
+
+/* ───────────── Dark / night mode ─────────────
+   html.dark is set before the first paint (see the script in app/layout.tsx) from the
+   saved choice (System / Light / Dark). Colours are swapped through the theme variables,
+   so every page follows without per-page changes. */
+.dark {
+  color-scheme: dark;
+  --color-canvas: #0c0917;
+  --color-surface: #161127;
+  --color-line: #2c2544;
+  --color-muted: #aaa5c0;
+  --zp-fg: #ece9f7;
+
+  --color-brand-50: #211a3b;
+  --color-brand-100: #2d2352;
+  --color-brand-200: #46357c;
+  --color-sun-100: #2f260d;
+  --color-sun-300: #ffd76e;
+
+  --color-emerald-50: #0e271f; --color-emerald-100: #123a2c; --color-emerald-200: #1c5a43;
+  --color-red-50: #33121a;     --color-red-100: #461822;     --color-red-200: #6d2533;
+  --color-amber-50: #2e2109;   --color-amber-100: #40300c;   --color-amber-200: #6a4d13;
+  --color-sky-50: #0a2333;     --color-sky-100: #0e3248;     --color-sky-200: #165073;
+  --color-gray-50: #1a1529;    --color-gray-100: #241d37;    --color-gray-200: #352c4d;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -10px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 24px 60px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.dark, .dark body { color: var(--zp-fg); }
+/* A faint night sky behind the app */
+.dark body {
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(139, 61, 255, 0.16), transparent 60%),
+    radial-gradient(800px 420px at -5% 105%, rgba(255, 201, 60, 0.06), transparent 60%),
+    var(--color-canvas);
+  background-attachment: fixed;
+}
+
+/* Text colours that are too dark on a dark background get their light twin */
+.dark .text-ink, .dark .hover\:text-ink:hover { color: var(--zp-fg); }
+.dark .text-ink\/80 { color: rgb(236 233 247 / 0.8); }
+.dark .text-ink\/70 { color: rgb(236 233 247 / 0.7); }
+.dark .text-brand-500, .dark .hover\:text-brand-500:hover { color: #b38bff; }
+.dark .text-brand-600 { color: #bf9cff; }
+.dark .text-brand-700 { color: #d3baff; }
+.dark .text-emerald-500, .dark .text-emerald-600 { color: #34d399; }
+.dark .text-emerald-700, .dark .text-emerald-800 { color: #6ee7b7; }
+.dark .text-red-500, .dark .text-red-600, .dark .hover\:text-red-500:hover { color: #fb8a8a; }
+.dark .text-red-700 { color: #fcb4b4; }
+.dark .text-amber-500, .dark .text-amber-600 { color: #fbbf24; }
+.dark .text-amber-700, .dark .text-amber-800 { color: #fcd34d; }
+.dark .text-sky-600 { color: #38bdf8; }
+.dark .text-sky-700, .dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-gray-600, .dark .text-gray-700 { color: #c4c0d4; }
+.dark .btn-ghost { color: var(--zp-fg); }
+.dark .btn-danger { color: #fb8a8a; }
+.dark .text-sun-600 { color: #ffcf5a; }
+.dark .btn-primary:hover { background-color: #7429e6; }
+
+/* Yellow surfaces keep dark text */
+.dark .btn-sun, .dark .bg-sun-400, .dark .bg-sun-300,
+.dark .bg-sun-400.text-ink, .dark .bg-sun-300.text-ink,
+.dark :is(.bg-sun-400, .bg-sun-300, .btn-sun) .text-ink { color: #07050d; }
+
+/* The dark rail and header sit on a dark page: give them an edge */
+.dark aside.bg-night { box-shadow: inset -1px 0 0 var(--color-line); }
+.dark .table tr:hover td { background-color: rgb(139 61 255 / 0.07); }
+.dark .input::placeholder { color: rgb(170 165 192 / 0.6); }
+.dark img:not([src$=".svg"]) { filter: brightness(0.94); }
+.dark ::selection { background: rgb(139 61 255 / 0.45); color: #fff; }
+.dark ::-webkit-scrollbar-thumb { background: #2c2544; border-radius: 8px; }
+.dark ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+
+/* Switching themes: the new theme spreads in a circle from the switch (where supported) */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.theme-fade, .theme-fade * { transition: background-color .3s ease, border-color .3s ease, color .2s ease !important; }
+
+/* Moon and stars in the theme switch */
+@keyframes zp-twinkle { 0%, 100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1); } }
+.zp-star { animation: zp-twinkle 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .zp-star { animation: none; opacity: .8; } }
+
+/* Letters and payslips always print light */
+@media print {
+  .dark { color-scheme: light; --color-surface: #fff; --color-canvas: #fff; --color-line: #eceaf3; --color-muted: #6b6880; --zp-fg: #07050d; }
+  .dark body { background: #fff !important; }
+  .dark .text-ink { color: #07050d; }
+}
