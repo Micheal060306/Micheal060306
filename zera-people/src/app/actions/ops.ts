@@ -71,37 +71,186 @@ export async function deleteDesignation(id: string) {
   revalidatePath("/operations", "layout");
 }
 
+/**
+ * Employee import. New rows create employees exactly as before. Rows for an existing employee (same Employee ID
+ * and same email) update only the cells that are filled in: blank cells keep what is stored, emails and IDs never
+ * change, and the same role rules as the employee form apply (super admins protected, no change to your own role).
+ * Conflicting, invalid or repeated rows are not applied and are listed with a reason in the Import Log.
+ */
 export async function importEmployees(_: Result, fd: FormData): Promise<Result> {
   const me = await requireAdmin();
   const file = await readCsv(fd);
   if ("error" in file) return { error: file.error! };
   const depts = await db.department.findMany();
-  const log: string[] = []; let ok = 0, bad = 0;
-  for (const [i, r] of file.rows.entries()) {
+  const ROLES = ["EMPLOYEE", "MANAGER", "ADMIN"], TYPES = ["PERMANENT", "INTERN", "CONTRACT"];
+  const log: string[] = []; let created = 0, updated = 0, skipped = 0, bad = 0, unprocessed = 0;
+  const seenIds = new Map<string, number>(), seenEmails = new Map<string, number>();
+  const fail = (line: number, why: string) => { bad++; log.push(`Row ${line}: ${why}`); };
+  const isAdminRole = (role: string) => role === "ADMIN" || role === "SUPER_ADMIN";
+  // The importer's current access, read again from the database (locked for the row's write when inside a transaction).
+  type Actor = { role: string; active: boolean | number; loginStatus: string };
+  const allowed = (a: Actor | undefined): a is Actor => !!a && !!Number(a.active) && a.loginStatus !== "DISABLED" && isAdminRole(a.role);
+  const lockActor = async (tx: Pick<typeof db, "$queryRaw">) =>
+    (await tx.$queryRaw<Actor[]>`SELECT role, active, loginStatus FROM User WHERE id = ${me.id} FOR UPDATE`)[0];
+  class Revoked extends Error {}
+  class Changed extends Error {}
+  // A cell holding nothing but invisible formatting characters counts as blank; text containing them is kept as it is.
+  const INVISIBLE_ONLY = /^[\s\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]*$/;
+  for (const [i, raw] of file.rows.entries()) {
     const line = i + 2;
+    const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, INVISIBLE_ONLY.test(v) ? "" : v])) as typeof raw;
+    const actorNow = (await db.user.findUnique({ where: { id: me.id }, select: { role: true, active: true, loginStatus: true } })) ?? undefined;
+    if (!allowed(actorNow)) {
+      unprocessed = file.rows.length - i;
+      log.push(`Import stopped at row ${line}: your HR admin access was removed during the import. ${unprocessed} row(s) were not processed.`);
+      break;
+    }
     const empCode = r.employeeid, email = (r.email || "").toLowerCase();
     const name = [r.firstname, r.lastname].filter(Boolean).join(" ");
-    if (!empCode || !email || !name) { bad++; log.push(`Row ${line}: Employee ID, first name and email are required.`); continue; }
-    const joinDate = new Date((D.test(r.dateofjoining) ? r.dateofjoining : dateKey()) + "T00:00:00Z");
-    const dept = depts.find((d) => d.name.toLowerCase() === (r.department || "").toLowerCase());
-    const mgr = r.reportingmanageremail ? await db.user.findUnique({ where: { email: r.reportingmanageremail.toLowerCase() } }) : null;
-    const role = ["EMPLOYEE", "MANAGER", "ADMIN"].includes((r.role || "").toUpperCase()) ? r.role.toUpperCase() : "EMPLOYEE";
-    const data = {
-      empCode, name, firstName: r.firstname || "", lastName: r.lastname || "", email, designation: r.designation || "", role,
-      employeeType: ["PERMANENT", "INTERN", "CONTRACT"].includes((r.employmenttype || "").toUpperCase()) ? r.employmenttype.toUpperCase() : "PERMANENT",
-      joinDate, departmentId: dept?.id ?? null, managerId: mgr?.id ?? null, phone: r.mobile || "", gender: r.gender || "", dob: D.test(r.dateofbirth || "") ? r.dateofbirth : null, modifiedBy: me.name,
-    };
+    if (!empCode || !email || !name) { fail(line, "Employee ID, first name and email are required."); continue; }
+    const dupRow = seenIds.get(empCode.toLowerCase()) ?? seenEmails.get(email);
+    if (dupRow) { skipped++; log.push(`Row ${line}: skipped — same Employee ID or email as row ${dupRow} in this file.`); continue; }
+    seenIds.set(empCode.toLowerCase(), line); seenEmails.set(email, line);
+    const deptName = (r.department || "").trim(), mgrEmail = (r.reportingmanageremail || "").trim().toLowerCase();
+    const dept = deptName ? depts.find((d) => d.name.toLowerCase() === deptName.toLowerCase()) : undefined;
+    if (deptName && !dept) { fail(line, `department "${deptName}" doesn't exist. Add it in Operations first or leave the cell empty.`); continue; }
+    const mgr = mgrEmail ? await db.user.findUnique({ where: { email: mgrEmail } }) : null;
+    if (mgrEmail && !mgr) { fail(line, `reporting manager ${mgrEmail} isn't an employee here.`); continue; }
+    if (mgr && !mgr.active) { fail(line, `reporting manager ${mgrEmail} has exited.`); continue; }
     try {
-      const existing = await db.user.findFirst({ where: { OR: [{ empCode }, { email }] } });
-      if (existing) await db.user.update({ where: { id: existing.id }, data });
-      else await db.user.create({ data: { ...data, addedBy: me.name, loginStatus: "INVITED", passwordHash: await bcrypt.hash(randomBytes(18).toString("base64url"), 10) } });
-      ok++;
-    } catch (e) { bad++; log.push(`Row ${line}: ${String((e as Error).message).includes("Unique") ? "duplicate Employee ID or email" : "could not be saved"}.`); }
+      const byId = await db.user.findUnique({ where: { empCode } });
+      const byEmail = await db.user.findUnique({ where: { email } });
+      if (!byId && !byEmail) {
+        // New employee: unchanged behaviour.
+        const role = ROLES.includes((r.role || "").toUpperCase()) ? r.role.toUpperCase() : "EMPLOYEE";
+        const data = {
+          empCode, name, firstName: r.firstname || "", lastName: r.lastname || "", email, designation: r.designation || "", role,
+          employeeType: TYPES.includes((r.employmenttype || "").toUpperCase()) ? r.employmenttype.toUpperCase() : "PERMANENT",
+          joinDate: new Date((D.test(r.dateofjoining) ? r.dateofjoining : dateKey()) + "T00:00:00Z"),
+          departmentId: dept?.id ?? null, managerId: mgr?.id ?? null, phone: r.mobile || "", gender: r.gender || "", dob: D.test(r.dateofbirth || "") ? r.dateofbirth : null, modifiedBy: me.name,
+        };
+        const passwordHash = await bcrypt.hash(randomBytes(18).toString("base64url"), 10);
+        await db.$transaction(async (tx) => {
+          if (!allowed(await lockActor(tx))) throw new Revoked();
+          await tx.user.create({ data: { ...data, addedBy: me.name, loginStatus: "INVITED", passwordHash } });
+        }, { timeout: 10000 });
+        created++; continue;
+      }
+      if (byId && byEmail && byId.id !== byEmail.id) { fail(line, `Employee ID ${empCode} and email ${email} belong to two different employees.`); continue; }
+      if (!byId) { fail(line, `email ${email} belongs to employee ${byEmail!.empCode}, not ${empCode}. Employee IDs can't be changed by import.`); continue; }
+      if (!byEmail) { fail(line, `Employee ID ${empCode} is registered with a different email. Emails can't be changed by import; use the employee form.`); continue; }
+      type Ex = NonNullable<typeof byId>;
+      type Planned = { ex: Ex; upd: Record<string, unknown>; changed: string[] };
+      const norm = (v: unknown) => String(v instanceof Date ? v.toISOString() : v ?? "");
+      // Works out what this row would change on the given employee record, with the given importer access and manager.
+      const planRow = async (ex: Ex, actor: Actor, m: typeof mgr): Promise<{ fail: string } | { skip: string } | Planned> => {
+        if (ex.role === "SUPER_ADMIN" && actor.role !== "SUPER_ADMIN") return { skip: "only a super admin can edit a super admin." };
+        // Only filled-in cells change anything.
+        const upd: Record<string, unknown> = {};
+        const roleCell = (r.role || "").trim().toUpperCase();
+        if (roleCell && roleCell !== ex.role) {
+          if (ex.role === "SUPER_ADMIN") return { fail: "a super admin's role can't be changed by import. Use Settings → Accounts." };
+          if (ex.id === me.id) return { fail: "you can't change your own role." };
+          if (!ROLES.includes(roleCell)) return { fail: `role "${r.role}" isn't valid. Use EMPLOYEE, MANAGER or ADMIN.` };
+          upd.role = roleCell;
+        }
+        const typeCell = (r.employmenttype || "").trim().toUpperCase();
+        if (typeCell) { if (!TYPES.includes(typeCell)) return { fail: `employment type "${r.employmenttype}" isn't valid.` }; upd.employeeType = typeCell; }
+        if (r.dateofjoining) { if (!D.test(r.dateofjoining)) return { fail: "date of joining must be YYYY-MM-DD." }; upd.joinDate = new Date(r.dateofjoining + "T00:00:00Z"); }
+        if (r.dateofbirth) { if (!D.test(r.dateofbirth)) return { fail: "date of birth must be YYYY-MM-DD." }; upd.dob = r.dateofbirth; }
+        if (m) {
+          if (m.id === ex.id) return { fail: "an employee can't report to themselves." };
+          // Walk up the new manager's chain. Stop at the top, at a repeat (an existing loop that doesn't include this
+          // employee), or at the safety limit, which rejects the row because the chain couldn't be fully checked.
+          const LIMIT = 10000, seen = new Set<string>([m.id]);
+          let up: string | null = m.managerId, loop = false, unverified = false;
+          while (up) {
+            if (up === ex.id) { loop = true; break; }
+            if (seen.has(up)) break;
+            if (seen.size >= LIMIT) { unverified = true; break; }
+            seen.add(up);
+            up = (await db.user.findUnique({ where: { id: up }, select: { managerId: true } }))?.managerId ?? null;
+          }
+          if (loop) return { fail: `${mgrEmail} already reports (directly or indirectly) to ${ex.name}; this would create a reporting loop.` };
+          if (unverified) return { fail: `${mgrEmail}'s reporting chain is longer than ${LIMIT} levels, so it couldn't be checked for loops. Set this manager in the employee form instead.` };
+          upd.managerId = m.id;
+        }
+        if (dept) upd.departmentId = dept.id;
+        if (r.firstname) upd.firstName = r.firstname;
+        if (r.lastname) upd.lastName = r.lastname;
+        if (r.designation) upd.designation = r.designation;
+        if (r.mobile) upd.phone = r.mobile;
+        if (r.gender) upd.gender = r.gender;
+        const cur = ex as unknown as Record<string, unknown>;
+        const changed = Object.keys(upd).filter((k) => norm(cur[k]) !== norm(upd[k]));
+        // Display name follows first + last only when the sheet gives both, or when the stored display name was built
+        // from the stored first + last; otherwise a blank Last Name cell would cut part of the name off.
+        const derived = ex.name === [ex.firstName, ex.lastName].filter(Boolean).join(" ");
+        const newName = [upd.firstName ?? ex.firstName, upd.lastName ?? ex.lastName].filter(Boolean).join(" ");
+        if ((changed.includes("firstName") || changed.includes("lastName")) && ((r.firstname && r.lastname) || derived) && newName !== ex.name)
+          upd.name = newName, changed.push("name");
+        return { ex, upd, changed };
+      };
+      // Save only if the employee still has every value this row was checked against (role, identity, names, manager
+      // and each field being written), and only while the importer still has the same access; otherwise nothing is saved.
+      const write = (p: Planned, actor: Actor) => db.$transaction(async (tx) => {
+        const a = await lockActor(tx);
+        if (!allowed(a)) throw new Revoked();
+        if (a.role !== actor.role) throw new Changed();
+        const cur = p.ex as unknown as Record<string, unknown>;
+        const same = { id: p.ex.id, role: p.ex.role, email: p.ex.email, empCode: p.ex.empCode, firstName: p.ex.firstName, lastName: p.ex.lastName, name: p.ex.name, managerId: p.ex.managerId,
+          ...Object.fromEntries(p.changed.map((k) => [k, cur[k] ?? null])) };
+        const res = await tx.user.updateMany({ where: same, data: { ...Object.fromEntries(p.changed.map((k) => [k, p.upd[k]])), modifiedBy: me.name } });
+        if (res.count !== 1) throw new Changed();
+      }, { timeout: 10000 });
+      // First attempt on the record as read. If it changed before the save, one re-check against the latest record:
+      // importer access, the employee's identity and role, the manager, every validation and the planned changes are
+      // worked out again; a cell whose field someone else changed to a different value fails the row; a second failed
+      // save fails the row too (no further retries).
+      let actor: Actor = actorNow, ex: Ex = byId, m = mgr, prev: Planned | null = null;
+      for (;;) {
+        if (prev) {
+          const a2 = (await db.user.findUnique({ where: { id: me.id }, select: { role: true, active: true, loginStatus: true } })) ?? undefined;
+          if (!allowed(a2)) throw new Revoked();
+          const [i2, e2] = await Promise.all([db.user.findUnique({ where: { empCode } }), db.user.findUnique({ where: { email } })]);
+          if (!i2 || !e2 || i2.id !== e2.id || i2.id !== prev.ex.id) throw new Changed();
+          if (mgrEmail) {
+            m = await db.user.findUnique({ where: { email: mgrEmail } });
+            if (!m) { fail(line, `reporting manager ${mgrEmail} isn't an employee here.`); break; }
+            if (!m.active) { fail(line, `reporting manager ${mgrEmail} has exited.`); break; }
+          }
+          actor = a2; ex = i2;
+        }
+        const p = await planRow(ex, actor, m);
+        if ("fail" in p) { fail(line, p.fail); break; }
+        if ("skip" in p) { skipped++; log.push(`Row ${line}: skipped — ${p.skip}`); break; }
+        if (prev) {
+          const was = prev.ex as unknown as Record<string, unknown>, now = ex as unknown as Record<string, unknown>;
+          const clash = Object.keys(p.upd).some((k) => k !== "name" && norm(now[k]) !== norm(was[k]) && norm(now[k]) !== norm(p.upd[k]))
+            || (prev.changed.includes("name") && ex.name !== prev.ex.name && ex.name !== p.upd.name && ex.name !== [ex.firstName, ex.lastName].filter(Boolean).join(" "));
+          if (clash) throw new Changed();
+        }
+        if (!p.changed.length) { skipped++; log.push(`Row ${line}: ${empCode} unchanged.`); break; }
+        try { await write(p, actor); }
+        catch (e) { if (e instanceof Changed && !prev) { prev = p; continue; } throw e; }
+        updated++; log.push(`Row ${line}: updated ${empCode} (${p.changed.join(", ")}).`);
+        break;
+      }
+    } catch (e) {
+      if (e instanceof Revoked) {
+        unprocessed = file.rows.length - i;
+        log.push(`Import stopped at row ${line}: your HR admin access was removed during the import. ${unprocessed} row(s) were not processed.`);
+        break;
+      }
+      if (e instanceof Changed) { fail(line, `${r.employeeid} was changed by someone else while the import was running, so this row wasn't saved. Import it again.`); continue; }
+      fail(line, `${String((e as Error).message).includes("Unique") ? "duplicate Employee ID or email" : "could not be saved"}.`);
+    }
   }
-  await db.dataJob.create({ data: { kind: "IMPORT", module: "Employees", fileName: file.name, rows: ok, errors: bad, log: log.join("\n").slice(0, 5000), actorName: me.name } });
-  await audit(me, "import", "Employee", "", `${ok} saved, ${bad} failed`);
+  const summary = `${created} created, ${updated} updated, ${skipped} skipped, ${bad} failed${unprocessed ? `, ${unprocessed} not processed` : ""}`;
+  await db.dataJob.create({ data: { kind: "IMPORT", module: "Employees", fileName: file.name, rows: created + updated, errors: bad, log: log.join("\n").slice(0, 5000), actorName: me.name } });
+  await audit(me, "import", "Employee", "", summary);
   revalidatePath("/", "layout");
-  return bad ? { error: `${ok} saved, ${bad} failed. See Data Administration → Import Log.` } : { ok: true, message: `${ok} employee(s) imported. New ones are set to Invited.` };
+  return bad || unprocessed ? { error: `${summary}. See Data Administration → Import Log.` } : { ok: true, message: `${summary}.${created ? " New employees are set to Invited." : ""}${skipped ? " See Data Administration → Import Log for skipped rows." : ""}` };
 }
 
 // ───────── Onboarding & candidates ─────────

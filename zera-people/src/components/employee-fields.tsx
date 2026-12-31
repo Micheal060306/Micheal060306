@@ -23,8 +23,9 @@ function Section({ title, children, open = true }: { title: string; children: Re
  * The full employee form from the spec: Basic, Work, Personal, Contact, Identity & bank (admins only),
  * Separation. Sensitive values are only rendered on the single-employee edit page, never in a list.
  */
-export function EmployeeFields({ e, depts, locations, shifts, managers, designations = [], canSuper, sensitive, showSensitive = true }: {
+export function EmployeeFields({ e, depts, locations, shifts, managers, designations = [], canSuper, sensitive, showSensitive = true, sensitiveUnreadable = false, sensitiveVersion = "" }: {
   e?: Emp; depts: O[]; locations: O[]; shifts: O[]; managers: O[]; designations?: O[]; canSuper: boolean; sensitive?: Sensitive; showSensitive?: boolean;
+  sensitiveUnreadable?: boolean; sensitiveVersion?: string;
 }) {
   const sel = (name: string, opts: O[], v: string | null | undefined, empty = "—") => (
     <select name={name} className="input" defaultValue={v ?? ""}><option value="">{empty}</option>{opts.filter((o) => o.id !== e?.id).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
@@ -77,10 +78,13 @@ export function EmployeeFields({ e, depts, locations, shifts, managers, designat
 
       {showSensitive && (
         <Section title="Identity & bank (HR only, stored encrypted)" open={false}>
-          <SensitiveWatch />
+          {sensitiveUnreadable ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-3 text-xs font-semibold text-amber-800">These details are stored but can&apos;t be read with the current encryption key. They are kept unchanged. Ask your administrator to restore the original DATA_KEY.</p>
+          ) : <SensitiveWatch />}
+          {e && <input type="hidden" name="sensitiveVersion" value={sensitiveVersion} />}
           <div className="grid gap-4 sm:grid-cols-2">
             {SENSITIVE_FIELDS.map(([k, label]) => (
-              <Field key={k} label={label}><input name={k} className="input font-mono" autoComplete="off" defaultValue={sensitive?.[k] ?? ""} /></Field>
+              <Field key={k} label={label}><input name={k} className="input font-mono" autoComplete="off" defaultValue={sensitive?.[k] ?? ""} readOnly={sensitiveUnreadable} /></Field>
             ))}
           </div>
           <p className="text-xs text-muted">Visible only to HR admins. Every view is recorded in the activity log.</p>

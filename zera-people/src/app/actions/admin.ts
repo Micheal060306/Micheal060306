@@ -13,7 +13,7 @@ import { saveSettings, DEFAULT_SETTINGS } from "@/lib/settings";
 import { saveUpload } from "@/lib/storage";
 import type { Result } from "./types";
 import { randomBytes } from "crypto";
-import { cleanSensitive, encryptJson } from "@/lib/crypto";
+import { cleanSensitive, encryptJson, readStored, storedVersion } from "@/lib/crypto";
 import { runWorkflows } from "@/lib/workflows";
 import { startOnboarding } from "@/lib/onboarding";
 import { parseClearances, parseExitDetails } from "@/lib/exit";
@@ -67,9 +67,15 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
       const before = await db.user.findUniqueOrThrow({ where: { id } });
       if (before.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can edit a super admin." };
       await db.user.update({ where: { id }, data: { ...data, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) } });
-      if (fd.get("sensitiveTouched") === "1") await db.employeeSensitive.upsert({ where: { userId: id }, create: { userId: id, data: encryptJson(sens.value) }, update: { data: encryptJson(sens.value) } });
+      const sensNote = fd.get("sensitiveTouched") === "1" ? await writeSensitive(id, sens.value, fd.get("sensitiveVersion")) : "";
       const changed = (Object.keys(data) as (keyof typeof data)[]).filter((k) => k !== "modifiedBy" && String(before[k as keyof typeof before] ?? "") !== String(data[k] ?? ""));
-      await audit(me, "update", "Employee", id, `${data.empCode}: ${changed.join(", ") || "no field changes"}${fd.get("sensitiveTouched") === "1" ? " + identity/bank details" : ""}`);
+      await audit(me, "update", "Employee", id, `${data.empCode}: ${changed.join(", ") || "no field changes"}${sensNote === "saved" ? " + identity/bank details" : sensNote === "unreadable" ? " (identity/bank details unreadable — left unchanged)" : sensNote === "stale" ? " (identity/bank details changed elsewhere — left unchanged)" : ""}`);
+      if (sensNote === "unreadable" || sensNote === "stale") {
+        revalidatePath("/", "layout");
+        return { ok: true, message: sensNote === "unreadable"
+          ? "Employee updated. Identity & bank details were NOT changed: the stored details can't be read with the server's current encryption key."
+          : "Employee updated. Identity & bank details were NOT changed: they were changed by someone else after you opened this page. Reload and try again." };
+      }
     } else {
       const token = invite ? randomBytes(24).toString("base64url") : null;
       const u = await db.user.create({ data: {
@@ -91,6 +97,23 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Employee updated." };
+}
+
+/**
+ * Writes identity/bank details only when that is safe: never over a stored record the current key can't read
+ * (it stays byte-for-byte as it is), and never over a record that changed since the form was opened
+ * (compare-and-swap on the stored value). Returns "saved", "unreadable" or "stale".
+ */
+async function writeSensitive(userId: string, value: Record<string, string>, version: FormDataEntryValue | null): Promise<"saved" | "unreadable" | "stale"> {
+  const row = await db.employeeSensitive.findUnique({ where: { userId } });
+  if (row && readStored(row.data).state === "unreadable") return "unreadable";
+  if (typeof version !== "string" || version !== storedVersion(row?.data)) return "stale";
+  if (!row) {
+    try { await db.employeeSensitive.create({ data: { userId, data: encryptJson(value) } }); } catch (e) { if (uniqueErr(e, "")) return "stale"; throw e; }
+    return "saved";
+  }
+  const r = await db.employeeSensitive.updateMany({ where: { userId, data: row.data }, data: { data: encryptJson(value) } });
+  return r.count === 1 ? "saved" : "stale";
 }
 
 export async function upsertShift(_: Result, fd: FormData): Promise<Result> {

@@ -31,6 +31,28 @@ export function decryptJson<T = Record<string, string>>(blob: string | null | un
   }
 }
 
+/**
+ * Reads a stored record and says which of three states it is in, so a caller can tell "no details yet"
+ * from "details that can't be read with the current key" (decryptJson returns the fallback for both).
+ * Same algorithm and key as decryptJson; nothing is logged.
+ */
+export type StoredState<T> = { state: "none" } | { state: "ok"; value: T } | { state: "unreadable" };
+export function readStored<T = Record<string, string>>(blob: string | null | undefined): StoredState<T> {
+  if (!blob) return { state: "none" };
+  try {
+    const [v, iv, tag, body] = blob.split(".");
+    if (v !== "v1" || !iv || !tag || body === undefined) return { state: "unreadable" };
+    const d = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));
+    d.setAuthTag(Buffer.from(tag, "base64"));
+    const value = JSON.parse(Buffer.concat([d.update(Buffer.from(body, "base64")), d.final()]).toString("utf8")) as T;
+    return value && typeof value === "object" ? { state: "ok", value } : { state: "unreadable" };
+  } catch {
+    return { state: "unreadable" };
+  }
+}
+/** Short fingerprint of a stored (encrypted) record, used to detect that it changed since a form was opened. */
+export const storedVersion = (blob: string | null | undefined) => (blob ? createHash("sha256").update(blob).digest("hex").slice(0, 16) : "");
+
 export const SENSITIVE_FIELDS = [
   ["aadhaar", "Aadhaar"], ["pan", "PAN"], ["uan", "UAN"], ["bankName", "Bank name"], ["accountNo", "Account number"],
   ["ifsc", "IFSC code"], ["branch", "Branch"], ["upi", "UPI ID"],

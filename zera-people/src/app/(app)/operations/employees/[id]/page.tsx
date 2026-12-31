@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { decryptJson, type Sensitive } from "@/lib/crypto";
+import { readStored, storedVersion, type Sensitive } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/notify";
 import { dateKey, fmtDate } from "@/lib/time";
@@ -17,6 +17,7 @@ export default async function EditEmployee({ params }: { params: Promise<{ id: s
   const e = await db.user.findUnique({ where: { id }, include: { department: true, sensitive: true } });
   if (!e) notFound();
   if (e.sensitive) await audit(me, "view", "EmployeeSensitive", e.id, e.empCode);
+  const stored = readStored<Sensitive>(e.sensitive?.data);
   const [depts, locations, shifts, managers, designations] = await Promise.all([
     db.department.findMany({ orderBy: { name: "asc" } }), db.location.findMany({ orderBy: { name: "asc" } }), db.shift.findMany({ orderBy: { name: "asc" } }),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -39,7 +40,8 @@ export default async function EditEmployee({ params }: { params: Promise<{ id: s
       </Card>
       <ActionForm action={upsertEmployee} className="space-y-4">
         <EmployeeFields e={e} depts={depts} locations={locations} shifts={shifts} managers={managers} designations={designations}
-          canSuper={me.role === "SUPER_ADMIN"} sensitive={decryptJson<Sensitive>(e.sensitive?.data, {})} />
+          canSuper={me.role === "SUPER_ADMIN"} sensitive={stored.state === "ok" ? stored.value : {}}
+          sensitiveUnreadable={stored.state === "unreadable"} sensitiveVersion={storedVersion(e.sensitive?.data)} />
         <div className="sticky bottom-20 z-10 flex justify-end gap-2 rounded-2xl bg-surface/90 p-3 shadow-pop backdrop-blur lg:bottom-4">
           <Link href={`/profile?id=${e.id}`} className="btn-ghost">View profile</Link>
           <Submit>Save changes</Submit>
