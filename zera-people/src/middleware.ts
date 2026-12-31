@@ -24,4 +24,4 @@ export async function middleware(req: NextRequest) {
   if (ok && p === "/admin") return NextResponse.redirect(new URL("/operations", req.url));
   return NextResponse.next();
 }
-export const config = { matcher: ["/((?!_next|robots.txt|favicon.png|logo.webp|logo.png|zera.webp|manifest.webmanifest|sw.js|icons|offline|candidate|invite|api/health).*)"] };
+export const config = { matcher: ["/((?!_next|robots.txt|favicon.png|logo.webp|logo.png|zera.webp|zera/|manifest.webmanifest|sw.js|icons|offline|candidate|invite|api/health).*)"] };
