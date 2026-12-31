@@ -55,6 +55,8 @@ Rough size: one selfie is about 100 KB. 25 people × 2 selfies × 250 working da
 
 ## Going live on Hostinger (Business plan), step by step
 
+> Bolt People is a separate system. If Zera People runs on the same Hostinger account, give Bolt its **own** subdomain, database, files folder, `AUTH_SECRET` and `DATA_KEY`. Never point it at the Zera database: the table layout is different. `people.boltacademy.in` below is an example; use the address you want.
+
 **1. Subdomain.** hPanel → Domains → Subdomains → create `people` (gives `people.boltacademy.in`).
 
 **2. Database.** hPanel → Databases → MySQL Databases → create one. Note the database name, user and password (they start with `u123456789_`).

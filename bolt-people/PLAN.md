@@ -19,7 +19,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 | **Home → Organization** | Overview and org wall, announcements (with acknowledgement), policies (with acknowledgement), employee tree, department directory, birthday folks. | Post announcements, upload policies, see who has acknowledged. |
 | **Leave Tracker** | Summary by year, apply (full day / first half / second half), leave requests with filters, compensatory-off requests from holiday/weekend attendance, team leave week view, holidays (holiday vs restricted, per location). | Leave types, quarterly credits (automatic, idempotent, can be run manually), holiday management. |
 | **Attendance** | Weekly timeline against the shift band, monthly calendar, expected vs worked hours with running balance, regularization, hourly permission (monthly limit). | Team attendance board (In / Checked out / On leave / Yet to check-in), daily attendance log with selfies and location links. |
-| **Time Tracker** | Time logs with a live timer or manual entry, billable flag, projects and jobs; submit timesheets for approval; job schedule. | Projects and jobs with budgets, rates and assignees. |
+| **Time Tracker** | Time logs with a live timer or manual entry, billable flag, departments and jobs; submit timesheets for approval; job schedule. | Jobs per department with budgets, rates and assignees. |
 | **Files** | Organization files (folders) and department files. | Upload, scope to a department, require acknowledgement. |
 | **HR Letters** | Request Address Proof, Bonafide or Experience letters; download the approved letter as PDF. | Approve requests; edit the letter templates (merge fields). |
 | **Tasks** | My tasks, tasks I assigned, checklists. | Checklists that auto-assign to new joiners (onboarding). |
@@ -29,7 +29,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 
 **Rules built in:** shifts with grace time and a half-day threshold; Saturday can be a working day, a **0.5 weekend** (default), off, or 2nd and 4th off; Sunday off. Leave counts skip holidays and weekly offs, and a half Saturday counts 0.5. Comp-off is credited on approval and lapses on its expiry date. **Forgot to check out:** once the day is over, a check-in with no check-out is marked Absent (0 hours) and the employee is notified with a link to raise a regularization; approving it restores the day. HR can switch this off in Settings → Organization. Location is captured for reference only: nothing is blocked or flagged.
 
-**Stack:** Next.js 15 (App Router, server actions), TypeScript, Prisma, Tailwind CSS v4. It uses MySQL / MariaDB (Hostinger includes it). Brand colours and fonts come from boltacademy.in: yellow `#FFA64D`, purple `#FF7F00` and `#ffb266`, near-black `#0a0a0a`, Sora and Plus Jakarta Sans.
+**Stack:** Next.js 15 (App Router, server actions), TypeScript, Prisma, Tailwind CSS v4. It uses MySQL / MariaDB (Hostinger includes it). Brand colours come from the Bolt Academy logo: orange `#FF7F00`, white and near-black `#0A0A0A`. Fonts: Sora and Plus Jakarta Sans.
 
 **Security already in place:** HTTP-only signed session cookie, role checks on every server action, and selfies served only to the employee, their manager or an admin. Check-in time is set by the server; the phone's clock is not trusted. Lateness and half days are computed on the server.
 
@@ -70,7 +70,7 @@ Navigation follows Zoho People: a dark left rail (Home, Leave Tracker, Attendanc
 | **Done** | Everything in section 1: core HR, selfie attendance, day plan, time tracker and timesheets, leave with quarterly accrual and comp-off, regularization, hourly permission, shifts, approvals inbox, walls, files and policies, HR letters, tasks and checklists, offboarding, reports with CSV, audit log |
 | **Next** | Email/WhatsApp notifications, a check-out reminder before shift end, a nightly cron for the missed-check-out rule (it now runs when anyone opens the app), face match on selfies, map view, PWA install, bulk employee import (CSV), document expiry reminders |
 | **Later** | Performance (goals/KRAs, appraisal cycles, 360° feedback), training/LMS, expense claims, HR helpdesk / case management |
-| **Phase 5** | Analytics dashboards (attendance trends, productivity by project, leave liability), payroll integration, native mobile app |
+| **Phase 5** | Analytics dashboards (attendance trends, productivity by department, leave liability), payroll integration, native mobile app |
 
 ---
 
