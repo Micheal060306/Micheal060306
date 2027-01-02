@@ -39,7 +39,7 @@ export default async function Dashboard() {
     { key: "leave", title: "Leave Report", node: (
       <div className="grid grid-cols-2 gap-3 p-5">
         <div className="rounded-xl bg-red-50 p-3"><div className="text-xs font-semibold text-red-700">Absent</div><div className="font-display text-2xl font-bold">{absent}</div></div>
-        {balances.map((b) => <div key={b.type.id} className="rounded-xl bg-canvas p-3"><div className="flex items-center gap-1.5 truncate text-xs font-semibold"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: b.type.color }} aria-hidden />{b.type.name}</div><div className="font-display text-2xl font-bold">{b.type.paid ? b.available : "—"}</div><div className="text-[11px] text-muted">available</div></div>)}
+        {balances.filter((b): boolean => !("event" in b && b.event)).map((b) => <div key={b.type.id} className="rounded-xl bg-canvas p-3"><div className="flex items-center gap-1.5 truncate text-xs font-semibold"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: b.type.color }} aria-hidden />{b.type.name}</div><div className="font-display text-2xl font-bold">{b.type.paid ? b.available : "—"}</div><div className="text-[11px] text-muted">available</div></div>)}
       </div>
     ) },
     { key: "news", title: "Announcements", wide: true, node: news.length ? (

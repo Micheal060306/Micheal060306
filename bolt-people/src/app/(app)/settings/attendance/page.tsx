@@ -5,10 +5,10 @@ import { ActionForm, Submit } from "@/components/action-form";
 import { Field, Row } from "@/components/fields";
 import { Card, PageHeader } from "@/components/ui";
 import { db } from "@/lib/db";
-import { mailConfig } from "@/lib/mail";
+import { fromMismatch, mailConfig, mailHint } from "@/lib/mail";
 import { retryFailedEmails, sendTestEmail } from "@/app/actions/mail";
 
-const KIND: Record<string, string> = { MONTHLY: "Monthly reminder", DEADLINE: "Approval deadline", BIRTHDAY: "Birthday", LAPSED: "Day lapsed", TEST: "Test" };
+const KIND: Record<string, string> = { MONTHLY: "Monthly reminder", DEADLINE: "Approval deadline", BIRTHDAY: "Birthday", LAPSED: "Day lapsed", TEST: "Test", INVITE: "Invitation", REQUEST: "New request", DECISION: "Request decision" };
 const TONE: Record<string, string> = { SENT: "bg-emerald-50 text-emerald-700", PENDING: "bg-sun-100 text-ink", SENDING: "bg-sun-100 text-ink", FAILED: "bg-red-50 text-red-700" };
 
 function Toggle({ name, label, hint, on }: { name: string; label: string; hint: string; on: boolean }) {
@@ -77,10 +77,14 @@ export default async function AttendanceSettings() {
       </ActionForm>
       <Card title="Email" className="mt-4 space-y-3">
         {mail.ready
-          ? <p className="text-sm">Email is set up: sending through <b>{mail.host}</b> as <b>{mail.from}</b>.</p>
+          ? <>
+              <p className="text-sm">Email is set up: sending through <b>{mail.host}</b> as <b>{mail.from}</b>.</p>
+              {fromMismatch() && <p className="rounded-xl bg-sun-100 p-3 text-sm">MAIL_FROM ({fromMismatch()}) isn&apos;t the mailbox that signs in ({mail.user}). Zoho Mail only sends as that mailbox or one of its aliases, so make it an alias or use the same address.</p>}
+            </>
           : <div className="rounded-xl bg-sun-100 p-3 text-sm">
               <b>Email isn&apos;t set up yet</b>, so reminders appear only in the app. To send email, add these environment variables in your hosting panel and restart the app:
-              <code className="mt-2 block whitespace-pre-wrap text-xs">SMTP_HOST=smtp.hostinger.com{"\n"}SMTP_PORT=465{"\n"}SMTP_USER=noreply@yourdomain{"\n"}SMTP_PASS=(the mailbox password){"\n"}MAIL_FROM=Bolt People &lt;noreply@yourdomain&gt;</code>
+              <code className="mt-2 block whitespace-pre-wrap text-xs">SMTP_HOST=smtp.zoho.in{"\n"}SMTP_PORT=465{"\n"}SMTP_USER=hr@yourdomain{"\n"}SMTP_PASS=(a Zoho application-specific password){"\n"}MAIL_FROM=Bolt People &lt;hr@yourdomain&gt;</code>
+              <span className="mt-2 block text-xs text-muted">For Zoho Mail: use a mailbox you already have (e.g. hr@). For a mailbox on Hostinger: SMTP_HOST=smtp.hostinger.com and the mailbox password.</span>
             </div>}
         <div className="flex flex-wrap gap-2">
           <ActionForm action={sendTestEmail}><Submit className="btn-sm">Send me a test email</Submit></ActionForm>
@@ -93,7 +97,7 @@ export default async function AttendanceSettings() {
                 <td className="whitespace-nowrap text-xs">{m.createdAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</td>
                 <td className="text-xs">{m.to}</td>
                 <td className="text-xs"><div className="font-medium">{m.subject}</div><div className="text-muted">{KIND[m.kind] ?? m.kind}</div></td>
-                <td><span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${TONE[m.status] ?? ""}`} title={m.error}>{m.status === "SENDING" ? "Sending" : m.status[0] + m.status.slice(1).toLowerCase()}</span>{m.error && m.status !== "SENT" && <div className="mt-1 max-w-[220px] truncate text-[11px] text-red-600" title={m.error}>{m.error}</div>}</td>
+                <td><span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${TONE[m.status] ?? ""}`} title={m.error}>{m.status === "SENDING" ? "Sending" : m.status[0] + m.status.slice(1).toLowerCase()}</span>{m.error && m.status !== "SENT" && <div className="mt-1 max-w-[220px] truncate text-[11px] text-red-600" title={m.error}>{m.error}</div>}{m.error && m.status !== "SENT" && mailHint(m.error) && <div className="mt-1 max-w-[260px] text-[11px] text-muted">{mailHint(m.error)}</div>}</td>
               </tr>
             ))}
           </tbody></table></div>

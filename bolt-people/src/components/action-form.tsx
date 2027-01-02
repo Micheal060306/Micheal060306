@@ -11,7 +11,7 @@ const Pending = createContext(false);
  */
 export function ActionForm({ action, children, className, resetOnSuccess = false, onSuccess }: {
   action: (prev: Result, fd: FormData) => Promise<Result>;
-  children: ReactNode; className?: string; resetOnSuccess?: boolean; onSuccess?: () => void;
+  children: ReactNode; className?: string; resetOnSuccess?: boolean; onSuccess?: (r: Result) => void;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
@@ -21,7 +21,7 @@ export function ActionForm({ action, children, className, resetOnSuccess = false
   useEffect(() => {
     if (state?.ok) {
       if (resetOnSuccess) ref.current?.reset();
-      cb.current?.();
+      cb.current?.(state);
     }
   }, [state, resetOnSuccess]);
   return (
@@ -33,7 +33,7 @@ export function ActionForm({ action, children, className, resetOnSuccess = false
     }}>
       <Pending.Provider value={pending}>{children}</Pending.Provider>
       {state?.error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{state.error}</p>}
-      {state?.ok && state.message && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{state.message}</p>}
+      {state?.ok && state.message && <p role="status" className="mt-3 select-text break-words rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{state.message}</p>}
     </form>
   );
 }

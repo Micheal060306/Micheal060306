@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { revokeAllFor } from "@/lib/session-revoke";
 import { departmentLoop, ensureReportingLock, lockReporting, reportingLoop } from "@/lib/reporting";
 import { requireAdmin } from "@/lib/auth";
-import { countLeaveDays, creditQuarter } from "@/lib/leave";
+import { countLeaveDays, creditQuarter, ensureQuartersCredited } from "@/lib/leave";
 import { ensureRestrictedType } from "@/lib/bootstrap";
 import { parseHolidayLines } from "@/lib/holiday-import";
 import { parsePolicy } from "@/lib/policy";
@@ -17,6 +17,7 @@ import type { Result } from "./types";
 import { randomBytes } from "crypto";
 import { cleanSensitive, encryptJson, readStored, storedVersion } from "@/lib/crypto";
 import { runWorkflows } from "@/lib/workflows";
+import { issueInvite } from "@/lib/invite";
 import { startOnboarding } from "@/lib/onboarding";
 import { parseClearances, parseExitDetails } from "@/lib/exit";
 
@@ -93,7 +94,8 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
           const l = await reportingLoop(tx, id, data.managerId);
           if (l) return l;
         }
-        await tx.user.update({ where: { id }, data: { ...data, ...(passwordHash ? { passwordHash } : {}) } });
+        // Setting a password for someone still waiting on an invitation lets them sign in with it straight away.
+        await tx.user.update({ where: { id }, data: { ...data, ...(passwordHash ? { passwordHash, ...(before.loginStatus === "INVITED" ? { loginStatus: "ENABLED", inviteToken: null, inviteExpires: null } : {}) } : {}) } });
         return null;
       }, { timeout: 15000 });
       if (loop === "loop") return { error: "That manager already reports (directly or indirectly) to this employee; this would create a reporting loop." };
@@ -109,20 +111,23 @@ export async function upsertEmployee(_: Result, fd: FormData): Promise<Result> {
           : "Employee updated. Identity & bank details were NOT changed: they were changed by someone else after you opened this page. Reload and try again." };
       }
     } else {
-      const token = invite ? randomBytes(24).toString("base64url") : null;
       const u = await db.user.create({ data: {
         ...data, addedBy: me.name, passwordHash: await bcrypt.hash(password || randomBytes(18).toString("base64url"), 10),
-        loginStatus: invite ? "INVITED" : "ENABLED", inviteToken: token, inviteExpires: token ? new Date(Date.now() + 7 * 86400000) : null,
+        loginStatus: invite ? "INVITED" : "ENABLED",
         onboardingStatus: fd.get("startOnboarding") === "on" ? "IN_PROGRESS" : "COMPLETED",
       } });
       if (Object.keys(sens.value).length) await db.employeeSensitive.create({ data: { userId: u.id, data: encryptJson(sens.value) } });
       if (fd.get("startOnboarding") === "on") await startOnboarding(u.id, me.id);
       for (const c of await db.checklist.findMany({ where: { assignOnJoin: true } })) await assignChecklistTo(c.id, u.id, me.id);
       await audit(me, "create", "Employee", u.id, data.empCode);
+      await ensureQuartersCredited({ force: true }).catch(() => 0); // the new joiner's leave for this quarter (pro rata) shows at once
+      const inv = invite ? await issueInvite(u.id) : null;
       if (invite) await audit(me, "invite", "Account", u.id, u.email);
       await runWorkflows("EMPLOYEE_CREATED", { subjectId: u.id, subjectName: u.name, managerId: u.managerId, actorId: me.id, text: `${u.designation} joining ${data.joinDate.toISOString().slice(0, 10)}` });
       revalidatePath("/", "layout");
-      return { ok: true, message: token ? `Employee added. Invitation link (valid 7 days): /invite/${token}` : "Employee added. Onboarding checklists were assigned." };
+      return { ok: true, stay: !!inv, message: inv
+        ? `Employee added. ${inv.emailed ? `Invitation emailed to ${inv.email}. ` : ""}Invitation link (valid 7 days): ${inv.link} (also on the employee's page: Send invite).`
+        : "Employee added. Onboarding checklists were assigned." };
     }
   } catch (e) {
     const u = uniqueErr(e, "Employee ID or email already exists."); if (u) return u; throw e;

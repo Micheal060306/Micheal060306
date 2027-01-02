@@ -1,5 +1,6 @@
 "use server";
 import { dayStatus, recheckDay } from "@/lib/day-rule";
+import { issueInvite, newInviteFields } from "@/lib/invite";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
@@ -8,7 +9,7 @@ import { revokeAllFor } from "@/lib/session-revoke";
 import { ensureReportingLock, lockReporting, reportingLoop } from "@/lib/reporting";
 import { requireAdmin } from "@/lib/auth";
 import { decryptJson, encryptJson, cleanSensitive, readStored as readStoredSensitive, type Sensitive } from "@/lib/crypto";
-import { getOrCreateBalance, halfOf, resyncCarry } from "@/lib/leave";
+import { ensureQuartersCredited, getOrCreateBalance, halfOf, resyncCarry } from "@/lib/leave";
 import { audit, notify, notifyAdmins } from "@/lib/notify";
 import { createOnboarding, startOnboarding, welcomeNotice, type Form, type Step } from "@/lib/onboarding";
 import { EXIT_QUESTIONS, parseClearances } from "@/lib/exit";
@@ -134,7 +135,8 @@ export async function importEmployees(_: Result, fd: FormData): Promise<Result> 
         const passwordHash = await bcrypt.hash(randomBytes(18).toString("base64url"), 10);
         await db.$transaction(async (tx) => {
           if (!allowed(await lockActor(tx))) throw new Revoked();
-          await tx.user.create({ data: { ...data, addedBy: me.name, loginStatus: "INVITED", passwordHash } });
+          // Invited with a ready link, so HR can share it from the employee's page (Send invite emails it).
+          await tx.user.create({ data: { ...data, addedBy: me.name, ...newInviteFields(), passwordHash } });
         }, { timeout: 10000 });
         created++; continue;
       }
@@ -257,6 +259,7 @@ export async function importEmployees(_: Result, fd: FormData): Promise<Result> 
   const summary = `${created} created, ${updated} updated, ${skipped} skipped, ${bad} failed${unprocessed ? `, ${unprocessed} not processed` : ""}`;
   await db.dataJob.create({ data: { kind: "IMPORT", module: "Employees", fileName: file.name, rows: created + updated, errors: bad, log: log.join("\n").slice(0, 5000), actorName: me.name } });
   await audit(me, "import", "Employee", "", summary);
+  if (created) await ensureQuartersCredited({ force: true }).catch(() => 0); // new joiners' leave for this quarter shows at once
   revalidatePath("/", "layout");
   return bad || unprocessed ? { error: `${summary}. See Data Administration → Import Log.` } : { ok: true, message: `${summary}.${created ? " New employees are set to Invited." : ""}${skipped ? " See Data Administration → Import Log for skipped rows." : ""}` };
 }
@@ -326,6 +329,7 @@ export async function convertCandidate(_: Result, fd: FormData): Promise<Result>
   }
   if (!u) return { error: "Candidate not found or already converted." };
   await welcomeNotice(u.id);
+  await ensureQuartersCredited({ force: true }).catch(() => 0); // the new joiner's leave for this quarter (pro rata) shows at once
   await audit(me, "convert", "Candidate", c.id, empCode);
   await runWorkflows("EMPLOYEE_CREATED", { subjectId: u.id, subjectName: u.name, managerId: u.managerId, actorId: me.id, text: u.designation });
   return done("/", "Converted to employee. Onboarding has started.");
@@ -600,12 +604,38 @@ export async function sendInvite(userId: string) {
   if (!target) return { error: "That employee no longer exists." };
   // An invite link sets a new password, so it can't be used on a super admin by anyone else, or on yourself.
   if (target.role === "SUPER_ADMIN" && me.role !== "SUPER_ADMIN") return { error: "Only a super admin can invite a super admin." };
-  if (target.id === me.id) return { error: "You can't send an invitation to yourself. To change your own password, ask another HR admin to set a new one on your employee record." };
-  const token = randomBytes(24).toString("base64url");
-  const u = await db.user.update({ where: { id: userId }, data: { loginStatus: "INVITED", inviteToken: token, inviteExpires: new Date(Date.now() + 7 * 86400000) } });
-  await audit(me, "invite", "Account", userId, u.email);
-  revalidatePath("/settings", "layout");
-  return { ok: true, link: `/invite/${token}` };
+  if (target.id === me.id) return { error: "You can't send an invitation to yourself. To change your own password, use Change password in the account menu." };
+  if (!target.active) return { error: "This employee has exited. Reactivate them before sending an invitation." };
+  const r = await issueInvite(userId);
+  await audit(me, "invite", "Account", userId, r.email);
+  revalidatePath("/", "layout");
+  return { ok: true, link: r.link, emailed: r.emailed, email: r.email };
+}
+/**
+ * Permanently delete an employee and everything stored against them (attendance, leave, requests, time logs...).
+ * Super admin only, and only after typing the employee ID. Uploaded files on disk are left in place.
+ * For people who leave, "Exited" on the employee record keeps their history instead.
+ */
+export async function deleteEmployee(userId: string, typed: string) {
+  const me = await requireAdmin();
+  if (me.role !== "SUPER_ADMIN") return { error: "Only a super admin can delete an employee." };
+  if (userId === me.id) return { error: "You can't delete your own record." };
+  const u = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, empCode: true, email: true, role: true } });
+  if (!u) return { error: "That employee no longer exists." };
+  if (typed.trim().toLowerCase() !== u.empCode.trim().toLowerCase()) return { error: `Type the employee ID ${u.empCode} to confirm.` };
+  await revokeAllFor(u.id);
+  await db.$transaction(async (tx) => {
+    // Plain ID references with no database link: clear them so nothing points at a missing person.
+    await tx.user.updateMany({ where: { managerId: u.id }, data: { managerId: null } });
+    await tx.department.updateMany({ where: { headId: u.id }, data: { headId: null } });
+    await tx.candidate.updateMany({ where: { hrPartnerId: u.id }, data: { hrPartnerId: null } });
+    await tx.candidate.updateMany({ where: { userId: u.id }, data: { userId: null } });
+    await tx.onboardingProcess.updateMany({ where: { hrPartnerId: u.id }, data: { hrPartnerId: null } });
+    await tx.user.delete({ where: { id: u.id } });
+  }, { timeout: 30000 });
+  await audit(me, "delete", "Employee", u.id, `${u.empCode} ${u.name} <${u.email}>`);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 /** Whether check-in asks for work: one person, or everyone active (userId null). Super admin only. */
 export async function setWorkPlan(userId: string | null, on: boolean): Promise<{ error?: string; ok?: boolean }> {

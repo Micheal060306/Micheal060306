@@ -48,14 +48,14 @@ From Hostinger's Node.js docs (checked December 2026):
 | Database (alternative) | Supabase or Neon (PostgreSQL) | About 0.5 GB | Free projects may pause when unused |
 | Selfies / files | **Hostinger disk** (folder outside the app) | Your plan's disk space | Recommended to start |
 | SSL (HTTPS) | Hostinger | Free | Needed for camera, GPS and app install |
-| Invite / reminder emails | Your Hostinger email (SMTP) or Brevo | Brevo: 300 emails/day | Optional: set the SMTP variables below. Invite links are still copied and shared by HR |
+| Invite, request, approval and reminder emails | A mailbox you already have (SMTP, e.g. Zoho Mail or Hostinger) | The provider's daily sending limit | Optional: set the SMTP variables below. Invite links are still copied and shared by HR |
 | Hosting outside Hostinger | Oracle Cloud Always Free VM | Free | Only if you ever leave Hostinger |
 
 Rough size: one selfie is about 100 KB. 25 people × 2 selfies × 250 working days ≈ **1.25 GB a year**.
 
 ## Going live on Hostinger (Business plan), step by step
 
-> Bolt People is a separate system. If Zera People runs on the same Hostinger account, give Bolt its **own** subdomain, database, files folder, `AUTH_SECRET` and `DATA_KEY`. Never point it at the Zera database: the table layout is different. `people.boltacademy.in` below is an example; use the address you want.
+> Bolt People is a separate system. If another HR system runs on the same Hostinger account, give Bolt its **own** subdomain, database, files folder, `AUTH_SECRET` and `DATA_KEY`. Never point it at another system's database: the table layout is different. `people.boltacademy.in` below is an example; use the address you want.
 
 **1. Subdomain.** hPanel → Domains → Subdomains → create `people` (gives `people.boltacademy.in`).
 
@@ -77,17 +77,23 @@ Rough size: one selfie is about 100 KB. 25 people × 2 selfies × 250 working da
 | `DATA_KEY` | 64 hex characters. Keep a copy in a safe place: without it the saved ID and bank details can't be read |
 | `STORAGE_DIR` | the folder from step 3, e.g. `/home/u123456789/bolt-people-files` |
 
-**Email reminders (optional).** Create a mailbox such as `noreply@boltacademy.in` in hPanel → Emails, then add:
+**Email reminders (optional).** Emails go out through a mailbox you already have. Nothing is needed on Hostinger.
+
+Use an existing mailbox, e.g. `hr@boltacademy.in`. If it is on **Zoho Mail** with two-factor sign-in on (recommended), create an **application-specific password** in Zoho: My Account → Security → App passwords, named "Bolt People". Then add:
 
 | Key | Value |
 |---|---|
-| `SMTP_HOST` | `smtp.hostinger.com` |
-| `SMTP_PORT` | `465` |
-| `SMTP_USER` | `noreply@boltacademy.in` |
-| `SMTP_PASS` | that mailbox's password |
-| `MAIL_FROM` | `Bolt People <noreply@boltacademy.in>` |
+| `SMTP_HOST` | `smtp.zoho.in` (accounts on zoho.com: `smtp.zoho.com`) |
+| `SMTP_PORT` | `465` (if it doesn't connect, try `587`) |
+| `SMTP_USER` | `hr@boltacademy.in` (the full address) |
+| `SMTP_PASS` | the application-specific password (or the mailbox password if two-factor sign-in is off) |
+| `MAIL_FROM` | `Bolt People <hr@boltacademy.in>`: the same address as `SMTP_USER`, or an alias of that mailbox (e.g. add `noreply@boltacademy.in` as an alias in Zoho Mail Admin, free) |
 
-Restart the app, then use **Settings → Attendance → Email → Send me a test email**. Without these the app works with in-app notifications only.
+Zoho only sends as the signed-in mailbox or its aliases; the Email card warns if `MAIL_FROM` is different. Mail providers limit how many emails a mailbox sends a day (lower on free plans). Check that your domain's mail records (SPF and DKIM) are set up for the provider you use, so Gmail and Outlook trust the emails.
+
+*A mailbox on Hostinger instead:* `SMTP_HOST=smtp.hostinger.com`, port `465`, the mailbox address and password.
+
+Restart the app, then use **Settings → Attendance → Email → Send me a test email**. If it fails, the card explains the error in plain words (wrong password, From address not allowed, server not reachable). Failed emails are retried 3 times and can be retried from the card. Without these settings the app works with in-app notifications only.
 
 If the password has special characters (`@ : / # ?`), replace them in the URL: `@`→`%40`, `:`→`%3A`, `/`→`%2F`, `#`→`%23`, `?`→`%3F`.
 
@@ -112,7 +118,7 @@ Running it more than once a day is safe: each job runs once per day. Without `CR
 
 After setup, a short welcome tour plays once, and the admin panel shows a **setup checklist** (company details, locations, departments, working hours, holidays, leave, approvals, employees, invites, app install). Steps tick themselves as you complete them.
 
-**9. Add your team.** Admin panel → Operations → Employees → Add, or Import CSV. Then Settings → Users → Send invite and share each link. Add holidays (Operations → Time Off → Holidays) and office locations (Settings → Organization).
+**9. Add your team.** Admin panel → Operations → Employees → Add, or Import CSV. Then open each employee (or Settings → Users) → **Send invite**: the full link is copied, with Copy and WhatsApp buttons, and emailed too when SMTP is set. Or skip invitations: fill in **Initial password** when adding the employee and they sign in straight away with their work email and that password (setting a password on an *Invited* employee also works). Everyone can change their own password later from the account menu → **Change password**. Employees imported from CSV wait as *Invited* until you send their link. A super admin can permanently delete an employee at the bottom of the employee's page (type the employee ID to confirm); for people who leave, set them to Exited instead so their history stays. New employees check in with only location and selfie; to ask someone for work at check-in, a super admin turns on "Asks for work" in Settings → Users. Add holidays (Operations → Time Off → Holidays) and office locations (Settings → Organization).
 
 **Backups:** hPanel → Databases and Files → Backups covers both the database and the files folder. Before each deploy also export the database (phpMyAdmin → Export, or `mysqldump --single-transaction DBNAME > backup.sql`) and keep a copy of the `STORAGE_DIR` folder. Keep `DATA_KEY` and `AUTH_SECRET` somewhere safe: a backup restored without the same `DATA_KEY` can't show ID and bank details.
 

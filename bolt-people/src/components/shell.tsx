@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   Home, CalendarDays, Fingerprint, Timer, FolderOpen, FileText, ListChecks, DoorOpen, BarChart3, ShieldCheck, Bell, Search, Plus, LogOut,
-  Menu, X, MoreHorizontal, UserRound, CheckCheck, Rocket, ClipboardList, Users, Clock3, Inbox, Database, Settings, ChevronLeft, LayoutGrid, ArrowLeftRight,
+  Menu, X, MoreHorizontal, UserRound, CheckCheck, Rocket, ClipboardList, Users, Clock3, Inbox, Database, Settings, ChevronLeft, LayoutGrid, ArrowLeftRight, KeyRound,
 } from "lucide-react";
 import { InstallMenuItem } from "./install-app";
 import { TableCards } from "./table-cards";
@@ -229,6 +229,7 @@ export function Shell({ user, notes, unread, pendingApprovals, hasOnboarding, ch
                   <div className="text-xs text-muted">{user.empCode} · {user.designation}</div>
                 </div>
                 <Link href="/profile" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><UserRound size={15} /> My profile</Link>
+                <Link href="/profile/password" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><KeyRound size={15} /> Change password</Link>
                 {admin && <Link href={inAdmin ? "/home" : "/operations"} onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50"><ArrowLeftRight size={15} /> {inAdmin ? "Switch to employee panel" : "Switch to admin panel"}</Link>}
                 {admin && <Link href="/settings/users" onClick={close} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50"><Settings size={15} /> Settings</Link>}
                 <ThemeSwitch />

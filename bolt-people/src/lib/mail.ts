@@ -3,8 +3,8 @@ import { db } from "./db";
 import { getSettings } from "./settings";
 
 /**
- * Email over SMTP (e.g. a Hostinger mailbox). Configured only through environment variables, never stored in the database:
- *   SMTP_HOST=smtp.hostinger.com  SMTP_PORT=465  SMTP_USER=noreply@yourdomain  SMTP_PASS=…  MAIL_FROM="Bolt People <noreply@yourdomain>"
+ * Email over SMTP (e.g. a Zoho Mail or Hostinger mailbox). Configured only through environment variables, never stored in the database:
+ *   SMTP_HOST=smtp.zoho.in  SMTP_PORT=465  SMTP_USER=hr@yourdomain  SMTP_PASS=…  MAIL_FROM="Bolt People <hr@yourdomain>"
  * Without them nothing is sent and the app keeps working with in-app notifications.
  */
 export function mailConfig() {
@@ -12,6 +12,30 @@ export function mailConfig() {
   const port = Number(process.env.SMTP_PORT || 465);
   const from = process.env.MAIL_FROM || (user ? `Bolt People <${user}>` : "");
   return { ready: !!(host && user && pass && from), host, port, user, from };
+}
+
+/** The address in MAIL_FROM, if it isn't the mailbox that signs in. Zoho Mail (and most providers) only send as the
+ *  signed-in mailbox or one of its aliases, so this is worth a warning. */
+export function fromMismatch() {
+  const c = mailConfig();
+  const addr = (c.from.match(/<([^>]+)>/)?.[1] ?? c.from).trim().toLowerCase();
+  return c.ready && addr && addr !== c.user.trim().toLowerCase() ? addr : "";
+}
+
+/** Plain-language explanation of a mail server error, for HR. "" when there is nothing specific to say. */
+export function mailHint(error: string) {
+  const e = error.toLowerCase();
+  if (/\b535\b|auth|invalid login|username and password/.test(e))
+    return "The mail server refused the sign-in. Check SMTP_USER (the full email address) and SMTP_PASS. With Zoho Mail two-factor sign-in on, SMTP_PASS must be an application-specific password (Zoho: My Account → Security → App passwords).";
+  if (/\b553\b|relay|sender is not allowed|not allowed to send|sender address rejected/.test(e))
+    return "The mail server won't send as the MAIL_FROM address. Use the same address as SMTP_USER, or an alias of that mailbox.";
+  if (/unusual|limit|quota|too many|\b5\.4\.6\b|\b554\b/.test(e))
+    return "The mailbox hit its sending limit. Emails are retried automatically; if it keeps happening, use a mailbox on a paid plan.";
+  if (/enotfound|getaddrinfo/.test(e)) return "The SMTP_HOST name wasn't found. For Zoho Mail in India it is smtp.zoho.in (smtp.zoho.com for accounts on zoho.com).";
+  if (/econnrefused|etimedout|timeout|econnreset|greeting/.test(e))
+    return "Couldn't reach the mail server. Check SMTP_HOST and SMTP_PORT (465, or 587); if both ports fail, ask your hosting provider whether outgoing mail ports are open.";
+  if (/certificate|self.signed|wrong version number|ssl/.test(e)) return "Encryption didn't match the port: use port 465, or port 587.";
+  return "";
 }
 
 let transport: Transporter | null = null;
@@ -35,7 +59,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 async function render(title: string, lines: string[], link: string, button: string) {
   const s = await getSettings();
   const base = (s.appUrl || "").replace(/\/+$/, "");
-  const url = base ? `${base}${link}` : "";
+  const url = /^https?:\/\//.test(link) ? link : base ? `${base}${link}` : "";
   const text = [title, "", ...lines, ...(url ? ["", `${button}: ${url}`] : []), "", `— ${s.orgName} · Bolt People`].join("\n");
   const html = `<!doctype html><html><body style="margin:0;background:#f7f6f4;font-family:'Plus Jakarta Sans',Segoe UI,Arial,sans-serif;color:#1a1a1a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
@@ -53,7 +77,8 @@ ${url ? `<p style="margin:20px 0 4px"><a href="${esc(url)}" style="display:inlin
 /** Queue one email per recipient. Only when email is set up and HR turned email reminders on. Returns how many were queued. */
 export async function queueEmail(to: (string | null | undefined)[], kind: string, title: string, lines: string[], link = "/home", button = "Open Bolt People") {
   const s = await getSettings();
-  if (!mailConfig().ready || (kind !== "TEST" && s.emailReminders !== "1")) return 0;
+  // Invitations are not reminders: they go out whenever email is set up.
+  if (!mailConfig().ready || (kind !== "TEST" && kind !== "INVITE" && s.emailReminders !== "1")) return 0;
   const list = [...new Set(to.filter((x): x is string => !!x && EMAIL.test(x)).map((x) => x.toLowerCase()))];
   if (!list.length) return 0;
   const { text, html } = await render(title, lines, link, button);

@@ -47,7 +47,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
             actions: <AccountActions id={u.id} status={u.loginStatus} self={u.id === me.id} />,
           },
         }))} />
-      <p className="mt-3 text-xs text-muted">Invitation links are valid for 7 days and are copied to your clipboard; share them with the employee yourself (email delivery isn&apos;t connected yet).</p>
+      <p className="mt-3 text-xs text-muted">Invitation links are valid for 7 days. Share the link with the employee yourself; it is also emailed when email is set up (Settings → Attendance → Email).</p>
     </div>
   );
 }

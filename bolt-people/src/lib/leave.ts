@@ -120,10 +120,11 @@ export async function creditQuarter(year: number, quarter: number) {
 }
 
 let lastRun = { key: "", at: 0 };
-/** Runs the credits due so far this year. Cheap to call often: repeated calls within a minute are skipped. */
-export async function ensureQuartersCredited() {
+/** Runs the credits due so far this year. Cheap to call often: repeated calls within a minute are skipped.
+ *  `force`: run now, e.g. right after someone is added, so a new joiner's pro rata leave shows at once. */
+export async function ensureQuartersCredited(opts: { force?: boolean } = {}) {
   const today = dateKey();
-  if (lastRun.key === today && Date.now() - lastRun.at < 60_000) return 0;
+  if (!opts.force && lastRun.key === today && Date.now() - lastRun.at < 60_000) return 0;
   lastRun = { key: today, at: Date.now() };
   const year = Number(today.slice(0, 4));
   let n = 0;

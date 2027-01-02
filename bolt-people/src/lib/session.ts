@@ -11,13 +11,14 @@ const secret = () => {
   return new TextEncoder().encode(process.env.AUTH_SECRET || "dev-only-secret-change-me");
 };
 
-export async function signSession(userId: string) {
+/** `endsAt` (ms): keep an existing session's end time, e.g. when re-issuing it after a password change. */
+export async function signSession(userId: string, endsAt?: number) {
   // ims = issue time in milliseconds: "sign everyone out" must not also end a sign-in made in the same second, after it.
   return new SignJWT({ sub: userId, ims: Date.now() })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setJti(crypto.randomUUID()) // lets one session be signed out on the server (see session-revoke.ts)
-    .setExpirationTime(`${SESSION_HOURS}h`)
+    .setExpirationTime(endsAt ? Math.floor(endsAt / 1000) : `${SESSION_HOURS}h`)
     .sign(secret());
 }
 /** The signed-in user id and when the session ends, or null. Sessions signed before the 6-hour rule are cut at 6 hours too. */

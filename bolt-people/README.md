@@ -4,7 +4,7 @@ An HRMS for the Bolt Academy team, modelled on Zoho People: Home (My Space, Team
 
 See **[PLAN.md](./PLAN.md)** for the feature list, the external services to connect, and the roadmap.
 
-## What is different from Zera People
+## Specific to Bolt
 
 - **Departments instead of projects.** Work items, jobs, time logs and reports use the organization's departments (Operations → Employee Information → Departments). A new work item starts on the employee's own department.
 - **Work at check-in is a switch per person.** Settings → Users → "Asks for work" (super admin). On: the person plans at least one work item at check-in and reviews it at check-out. Off (the default for a new employee): location and selfie only. Stored in `User.workPlan`; the rule is `needsWorkPlan` in `src/lib/work-plan.ts`.

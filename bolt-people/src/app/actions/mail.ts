@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { mailConfig, processOutbox, queueEmail } from "@/lib/mail";
+import { mailConfig, mailHint, processOutbox, queueEmail } from "@/lib/mail";
 import { audit } from "@/lib/notify";
 
 import type { Result } from "./types";
@@ -20,7 +20,8 @@ export async function sendTestEmail(_: Result, _fd: FormData): Promise<Result> {
   await audit(me, "test", "Email", last?.id ?? "");
   revalidatePath("/settings/attendance");
   if (last?.status === "SENT") return { ok: true, message: `Test email sent to ${me.email}.` };
-  return { error: `Couldn't send: ${last?.error || "the mail server didn't answer"}. Check the SMTP settings.` };
+  const err = last?.error || "the mail server didn't answer";
+  return { error: `Couldn't send: ${err}. ${mailHint(err) || "Check the SMTP settings."}` };
 }
 
 /** Puts failed emails back in the queue. */

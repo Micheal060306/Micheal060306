@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getOrCreateBalance, resyncCarry } from "@/lib/leave";
 import { dateKey } from "@/lib/time";
-import { audit, notify } from "@/lib/notify";
+import { audit, notifyWithEmail } from "@/lib/notify";
 import { isAdmin } from "@/lib/roles";
 import { shiftFor } from "@/lib/shift";
 import { hmToMin } from "@/lib/time";
@@ -122,7 +122,7 @@ export async function decide(kind: Kind, id: string, decision: "APPROVED" | "REJ
     const { runWorkflows } = await import("@/lib/workflows");
     await runWorkflows(kind === "LEAVE" ? "LEAVE_DECIDED" : "EXIT_APPROVED", { subjectId: r.userId, subjectName: r.user.name, managerId: r.user.managerId, actorId: me.id, text: `${label[kind]} ${decision.toLowerCase()}` });
   }
-  await notify(r.userId, `Your ${label[kind]} was ${approved ? "approved" : "rejected"}`, remark ? `${me.name}: ${remark}` : `By ${me.name}`, link[kind]);
+  await notifyWithEmail(r.userId, `Your ${label[kind]} was ${approved ? "approved" : "rejected"}`, remark ? `${me.name}: ${remark}` : `By ${me.name}`, link[kind]);
   await audit(me, decision.toLowerCase(), kind, id, remark);
   revalidatePath("/", "layout");
   return { ok: true };

@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { COOKIE, SESSION_SECONDS, secretMissing, sessionInfo, signSession } from "@/lib/session";
-import { revokeSession } from "@/lib/session-revoke";
+import { revokeAllFor, revokeSession } from "@/lib/session-revoke";
 import type { Result } from "./types";
 
 // Failed sign-ins per email and per network address, in memory (one Node process on the host).
@@ -42,7 +42,7 @@ export async function login(_: Result, fd: FormData): Promise<Result> {
   }
   fails.delete(`e:${email}`);
   if (user.loginStatus === "DISABLED") return { error: "Your sign-in has been disabled. Contact HR." };
-  if (user.loginStatus === "INVITED") return { error: "Accept your invitation first: use the link HR shared with you." };
+  if (user.loginStatus === "INVITED") return { error: "Accept your invitation first: open the invitation link HR sent you to set your password, or ask HR to send a new one." };
   const adminPanel = fd.get("panel") === "admin";
   if (adminPanel && user.role !== "ADMIN" && user.role !== "SUPER_ADMIN")
     return { error: "This sign-in is for HR and admins. Employees sign in at the employee panel." };
@@ -51,6 +51,28 @@ export async function login(_: Result, fd: FormData): Promise<Result> {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: SESSION_SECONDS,
   });
   redirect(adminPanel ? "/operations" : "/home");
+}
+
+/** Any signed-in person changes their own password. Other devices are signed out; this one stays signed in until its usual end. */
+export async function changeOwnPassword(_: Result, fd: FormData): Promise<Result> {
+  const jar = await cookies();
+  const s = await sessionInfo(jar.get(COOKIE)?.value);
+  if (!s) return { error: "Your session has ended. Sign in again." };
+  const user = await db.user.findUnique({ where: { id: s.userId } });
+  if (!user || !user.active) return { error: "Your session has ended. Sign in again." };
+  const current = String(fd.get("current") || "").slice(0, 200), p1 = String(fd.get("password") || "").slice(0, 200), p2 = String(fd.get("confirm") || "").slice(0, 200);
+  if (blocked(`e:${user.email}`, MAX_EMAIL)) return { error: "Too many failed attempts. Wait 15 minutes and try again." };
+  if (!(await bcrypt.compare(current, user.passwordHash))) { fail(`e:${user.email}`); return { error: "Your current password is not correct." }; }
+  if (p1.length < 8) return { error: "Use at least 8 characters for the new password." };
+  if (p1 !== p2) return { error: "The new passwords don't match." };
+  if (p1 === current) return { error: "Choose a password different from your current one." };
+  await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(p1, 10) } });
+  await revokeAllFor(user.id);
+  jar.set(COOKIE, await signSession(user.id, s.endsAt), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: Math.max(1, Math.floor((s.endsAt - Date.now()) / 1000)),
+  });
+  await db.auditLog.create({ data: { actorId: user.id, actorName: user.name, action: "password", entity: "Account", entityId: user.id, details: "changed own password" } }).catch(() => {});
+  return { ok: true, message: "Password changed. Other devices were signed out." };
 }
 
 export async function logout() {

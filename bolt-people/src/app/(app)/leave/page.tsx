@@ -47,7 +47,7 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
           </FormModal>}
         </div>} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {balances.map((b) => (
+        {balances.filter((b): boolean => !("event" in b && b.event)).map((b) => (
           <div key={b.type.id} className="card overflow-hidden">
             <div className="h-1.5" style={{ background: b.type.color }} />
             <div className="p-5">
@@ -64,6 +64,15 @@ export default async function LeaveSummary({ searchParams }: { searchParams: Pro
           </div>
         ))}
       </div>
+      {/* Per-occasion leave (marriage, bereavement) has no running balance, so it is a line of text, not a box. */}
+      {balances.some((b) => "event" in b && b.event) && (
+        <p className="-mt-1 text-sm text-muted">
+          Also available when needed:{" "}
+          {balances.flatMap((b) => "event" in b && b.event ? [b] : []).map((b, i) => (
+            <span key={b.type.id}>{i > 0 && " · "}<b className="font-semibold text-ink">{b.type.name}</b>: up to {b.event!.perOccasion} day(s) per occasion{b.event!.limit ? `, ${b.event!.limit === 1 ? "once" : `${b.event!.limit} times`} ${b.event!.scope === "YEAR" ? "a year" : "in service"}` : ""}{!b.event!.left ? " (already used)" : ""}{b.used > 0 ? `, ${b.used} booked` : ""}{b.pending > 0 ? `, ${b.pending} pending` : ""}</span>
+          ))}. Apply through Apply Leave.
+        </p>
+      )}
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-5">
           <Card title="Upcoming leave and holidays" pad={false}>

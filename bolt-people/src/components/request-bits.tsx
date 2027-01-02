@@ -70,7 +70,7 @@ export function FormModal({ label, title, action, children, initiallyOpen = fals
   return (
     <ModalButton label={label} title={title} initiallyOpen={initiallyOpen} icon={icon} className={className} wide={wide}>
       {(close) => (
-        <ActionForm action={action} onSuccess={() => setTimeout(close, 700)} className="space-y-4">
+        <ActionForm action={action} onSuccess={(r) => { if (!r?.stay) setTimeout(close, 700); }} className="space-y-4">
           {children}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={close} className="btn-ghost">Cancel</button>

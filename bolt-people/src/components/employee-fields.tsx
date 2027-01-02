@@ -99,7 +99,7 @@ export function EmployeeFields({ e, depts, locations, shifts, managers, designat
 
       <Section title="Sign-in">
         {!e && <Check name="invite" label="Send an invitation link instead of setting a password" />}
-        <Field label={e ? "Reset password (optional)" : "Initial password"} hint="At least 8 characters. Leave empty when sending an invitation."><input type="password" name="password" className="input" autoComplete="new-password" /></Field>
+        <Field label={e ? "Reset password (optional)" : "Initial password"} hint={e ? "At least 8 characters. They can sign in with it at once and change it later in My profile → Change password." : "At least 8 characters. They sign in with their work email and this password at once, and can change it later in My profile → Change password. Leave empty when sending an invitation."}><input type="password" name="password" className="input" autoComplete="new-password" /></Field>
         {!e && <Check name="startOnboarding" label="Start onboarding (checklist, forms, HR partner)" defaultChecked />}
       </Section>
     </div>

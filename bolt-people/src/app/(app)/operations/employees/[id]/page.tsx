@@ -9,6 +9,9 @@ import { dateKey, fmtDate } from "@/lib/time";
 import { upsertEmployee } from "@/app/actions/admin";
 import { ActionForm, Submit } from "@/components/action-form";
 import { EmployeeFields } from "@/components/employee-fields";
+import { AccountActions } from "@/components/account-actions";
+import { DeleteEmployee } from "@/components/delete-employee";
+import { appBase } from "@/lib/invite";
 import { Avatar, Badge, Card } from "@/components/ui";
 
 export default async function EditEmployee({ params }: { params: Promise<{ id: string }> }) {
@@ -36,6 +39,11 @@ export default async function EditEmployee({ params }: { params: Promise<{ id: s
           <Badge tone={e.active ? "green" : "red"}>{e.active ? "Active" : "Exited"}</Badge>
           <Badge tone={e.loginStatus === "ENABLED" ? "green" : "sun"}>sign-in {e.loginStatus.toLowerCase()}</Badge>
         </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <span className="text-sm text-muted">Sign-in: {e.loginStatus === "INVITED" ? "waiting for the employee to accept the invitation" : e.loginStatus.toLowerCase()}</span>
+          <AccountActions id={e.id} status={e.loginStatus} self={e.id === me.id}
+            current={e.loginStatus === "INVITED" && e.inviteToken && e.inviteExpires && e.inviteExpires > new Date() ? `${await appBase()}/invite/${e.inviteToken}` : ""} />
+        </div>
         <p className="mt-3 text-xs text-muted">Added by {e.addedBy || "—"} on {fmtDate(dateKey(e.createdAt))} · Last modified by {e.modifiedBy || "—"} on {fmtDate(dateKey(e.updatedAt))}</p>
       </Card>
       <ActionForm action={upsertEmployee} className="space-y-4">
@@ -47,6 +55,12 @@ export default async function EditEmployee({ params }: { params: Promise<{ id: s
           <Submit>Save changes</Submit>
         </div>
       </ActionForm>
+      {me.role === "SUPER_ADMIN" && e.id !== me.id && (
+        <Card className="mt-6 border-red-200">
+          <h2 className="mb-2 font-display font-bold text-red-700">Delete employee</h2>
+          <DeleteEmployee id={e.id} empCode={e.empCode} name={e.name} />
+        </Card>
+      )}
     </div>
   );
 }
