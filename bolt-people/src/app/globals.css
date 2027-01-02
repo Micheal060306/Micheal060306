@@ -1,0 +1,232 @@
+@import "tailwindcss";
+
+/* dark: utilities follow the theme switch (html.dark), not only the system setting */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+
+  --color-ink: #0a0a0a;
+  --color-night: #0a0a0a;
+  --color-night-2: #1c1c1c;
+  --color-canvas: #f7f6f4;
+  --color-surface: #ffffff; /* cards, inputs, menus */
+  --color-line: #ebe9e5;
+  --color-muted: #66625c;
+
+  --color-brand-50: #fff6ec;
+  --color-brand-100: #ffe9d1;
+  --color-brand-200: #ffd2a3;
+  --color-brand-300: #ffb266;
+  --color-brand-400: #ff9a3d;
+  --color-brand-500: #ff7f00; /* logo orange: always with dark text on it (white on orange is hard to read) */
+  --color-brand-600: #a84f00;
+  --color-brand-700: #8f4300;
+
+  --color-onbrand: #0a0a0a; /* text on brand orange, in light and dark mode */
+
+  --color-sun-100: #fff0e0;
+  --color-sun-300: #ffc080;
+  --color-sun-400: #FFA64D;
+  --color-sun-600: #b85800;
+
+  --shadow-card: 0 1px 2px rgba(10, 10, 10, 0.04), 0 4px 16px -6px rgba(10, 10, 10, 0.08);
+  --shadow-pop: 0 20px 50px -12px rgba(10, 10, 10, 0.35);
+}
+
+html, body { background: var(--color-canvas); color: var(--color-ink); }
+html { color-scheme: light; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-surface shadow-card; }
+  .btn-primary { @apply btn bg-brand-500 text-onbrand hover:bg-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500; }
+  .btn-sun { @apply btn bg-sun-400 text-ink hover:bg-sun-300; }
+  .btn-ghost { @apply btn border border-line bg-surface text-ink hover:bg-brand-50 hover:border-brand-200; }
+  .btn-danger { @apply btn border border-red-200 bg-surface text-red-600 hover:bg-red-50; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+  .input { @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand-400 focus:ring-4 focus:ring-brand-100; }
+  .label { @apply mb-1.5 block text-xs font-semibold text-muted uppercase tracking-wide; }
+  .table { @apply w-full text-sm; }
+  .table th { @apply bg-canvas px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted; }
+  .table td { @apply border-t border-line px-4 py-3 align-middle; }
+  .table tr:hover td { @apply bg-brand-50/40; }
+}
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(255, 127, 0, 0.45); } 100% { box-shadow: 0 0 0 18px rgba(255, 127, 0, 0); } }
+.pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .pulse-ring, .fade-up { animation: none; } }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .letter, .letter * { visibility: visible; }
+  .letter { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+}
+
+/* Check-in / check-out moment */
+@keyframes bolt-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bolt-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: .8; } }
+@keyframes bolt-rise { 0% { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: .8; } 100% { transform: translateY(-105vh) scale(1); opacity: 0; } }
+@keyframes bolt-bubble { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+.bolt-backdrop { animation: bolt-fade .25s ease-out; }
+.bolt-confetti { animation-name: bolt-confetti; animation-timing-function: linear; animation-fill-mode: both; }
+.bolt-rise { animation-name: bolt-rise; animation-timing-function: ease-out; animation-iteration-count: infinite; }
+.bolt-bubble { opacity: 0; animation: bolt-bubble .4s .3s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .bolt-backdrop, .bolt-bubble { animation: none; opacity: 1; }
+  .bolt-confetti, .bolt-rise { display: none; }
+}
+/* The logo's own parts. Origins are in the logo's 1588 × 892 coordinates. */
+.bm path, .bm g { transform-box: view-box; }
+.bm-letter { transform-origin: 794px 606px; }
+.bm-bolt { transform-origin: 21px 593px; }
+.bm-cap { transform-origin: 750px 124px; }
+.bm-tassel { transform-origin: 937px 136px; }
+@keyframes bm-flash { 0%, 100% { opacity: 0; } 12% { opacity: .9; } 30% { opacity: .15; } 42% { opacity: .55; } }
+@keyframes bm-strike { 0% { opacity: 0; transform: translate(520px, -900px) scale(1.5); } 60% { opacity: 1; transform: none; } 72% { transform: scale(1.07); } 100% { opacity: 1; transform: none; } }
+@keyframes bm-spring { 0% { opacity: 0; transform: translateY(260px) scaleY(.4); } 60% { opacity: 1; transform: translateY(-34px) scaleY(1.06); } 80% { transform: translateY(8px) scaleY(.98); } 100% { opacity: 1; transform: none; } }
+@keyframes bm-drop { 0% { opacity: 0; transform: translateY(-620px) rotate(-38deg); } 15% { opacity: 1; } 55% { transform: none; } 70% { transform: translateY(-46px) rotate(7deg); } 85% { transform: none; } 93% { transform: translateY(-12px); } 100% { opacity: 1; transform: none; } }
+@keyframes bm-swing { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(24deg); } 42% { transform: rotate(-17deg); } 62% { transform: rotate(10deg); } 82% { transform: rotate(-5deg); } }
+@keyframes bm-pop { 0% { opacity: 0; transform: translateY(120px); } 65% { opacity: 1; transform: translateY(-16px); } 100% { opacity: 1; transform: none; } }
+@keyframes bm-glow { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 127, 0, 0)); } 50% { filter: drop-shadow(0 0 34px rgba(255, 178, 102, .95)); } }
+@keyframes bm-settle { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes bm-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-30px); } }
+@keyframes bm-toss { 0% { transform: none; } 10% { transform: translateY(18px) scaleY(.94); } 48% { transform: translateY(-430px) rotate(200deg); } 82% { transform: rotate(360deg); } 90% { transform: translateY(-26px) rotate(364deg); } 100% { transform: rotate(360deg); } }
+.bm-in .bm-bolt { animation: bm-strike .55s cubic-bezier(.5, 0, .3, 1) both, bm-glow 1.2s 1.9s ease-in-out 2; }
+.bm-in .bm-letter { animation: bm-spring .6s calc(.4s + var(--i) * .12s) ease-out both; }
+.bm-in .bm-cap { animation: bm-drop .95s .95s ease-in both; }
+.bm-in .bm-tassel { animation: bm-swing 1.5s 1.5s ease-in-out both; }
+.bm-in .bm-academy { animation: bm-pop .4s calc(1.4s + var(--i) * .07s) ease-out both; }
+.bm-flash { opacity: 0; animation: bm-flash .75s .28s ease-out; }
+.bm-out { animation: bm-settle .4s ease-out both; }
+.bm-out .bm-cap { animation: bm-toss 1.7s .55s cubic-bezier(.4, 0, .5, 1) both; }
+.bm-out .bm-tassel { animation: bm-swing 1.6s .6s ease-in-out, bm-swing 1.5s 2.2s ease-in-out; }
+.bm-out .bm-letter { animation: bm-hop .5s calc(2.1s + var(--i) * .1s) ease-in-out; }
+.bm-out .bm-academy { animation: bm-hop .45s calc(2.4s + var(--i) * .07s) ease-in-out; }
+.bm-out .bm-bolt { animation: bm-hop .5s 2.1s ease-in-out, bm-glow 1.2s 2.6s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .bm, .bm *, .bm-flash { animation: none !important; } }
+@keyframes bolt-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-14px) rotate(2deg); } }
+.bolt-float { animation: bolt-float 4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bolt-float { animation: none; } }
+
+/* Logo orange is too light for text on white: orange text uses a deeper shade in light mode */
+html:not(.dark) .text-brand-500, html:not(.dark) .hover\:text-brand-500:hover { color: #b85800; }
+
+/* ───────────── Dark / night mode ─────────────
+   html.dark is set before the first paint (see the script in app/layout.tsx) from the
+   saved choice (System / Light / Dark). Colours are swapped through the theme variables,
+   so every page follows without per-page changes. */
+.dark {
+  color-scheme: dark;
+  --color-canvas: #0d0d0d;
+  --color-surface: #181817;
+  --color-line: #2e2d2b;
+  --color-muted: #aaa69f;
+  --zp-fg: #f3f1ed;
+
+  --color-brand-50: #2b1c0d;
+  --color-brand-100: #3b2510;
+  --color-brand-200: #6b3f12;
+  --color-sun-100: #2e1f0f;
+  --color-sun-300: #ffc080;
+
+  --color-emerald-50: #0e271f; --color-emerald-100: #123a2c; --color-emerald-200: #1c5a43;
+  --color-red-50: #33121a;     --color-red-100: #461822;     --color-red-200: #6d2533;
+  --color-amber-50: #2e2109;   --color-amber-100: #40300c;   --color-amber-200: #6a4d13;
+  --color-sky-50: #0a2333;     --color-sky-100: #0e3248;     --color-sky-200: #165073;
+  --color-gray-50: #1c1c1b;    --color-gray-100: #262524;    --color-gray-200: #383634;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -10px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 24px 60px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+.dark, .dark body { color: var(--zp-fg); }
+/* A faint night sky behind the app */
+.dark body {
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(255, 127, 0, 0.16), transparent 60%),
+    radial-gradient(800px 420px at -5% 105%, rgba(255, 166, 77, 0.06), transparent 60%),
+    var(--color-canvas);
+  background-attachment: fixed;
+}
+
+/* Text colours that are too dark on a dark background get their light twin */
+.dark .text-ink, .dark .hover\:text-ink:hover { color: var(--zp-fg); }
+.dark .text-ink\/80 { color: rgb(243 241 237 / 0.8); }
+.dark .text-ink\/70 { color: rgb(243 241 237 / 0.7); }
+.dark .text-brand-500, .dark .hover\:text-brand-500:hover { color: #ff9a3d; }
+.dark .text-brand-600 { color: #ffa64d; }
+.dark .text-brand-700 { color: #ffc08a; }
+.dark .text-emerald-500, .dark .text-emerald-600 { color: #34d399; }
+.dark .text-emerald-700, .dark .text-emerald-800 { color: #6ee7b7; }
+.dark .text-red-500, .dark .text-red-600, .dark .hover\:text-red-500:hover { color: #fb8a8a; }
+.dark .text-red-700 { color: #fcb4b4; }
+.dark .text-amber-500, .dark .text-amber-600 { color: #fbbf24; }
+.dark .text-amber-700, .dark .text-amber-800 { color: #fcd34d; }
+.dark .text-sky-600 { color: #38bdf8; }
+.dark .text-sky-700, .dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-gray-600, .dark .text-gray-700 { color: #c4c0ba; }
+.dark .btn-ghost { color: var(--zp-fg); }
+.dark .btn-danger { color: #fb8a8a; }
+.dark .text-sun-600 { color: #ffb266; }
+
+/* Yellow surfaces keep dark text */
+.dark .btn-sun, .dark .bg-sun-400, .dark .bg-sun-300,
+.dark .bg-sun-400.text-ink, .dark .bg-sun-300.text-ink,
+.dark :is(.bg-sun-400, .bg-sun-300, .btn-sun) .text-ink { color: #0a0a0a; }
+
+/* The dark rail and header sit on a dark page: give them an edge */
+.dark aside.bg-night { box-shadow: inset -1px 0 0 var(--color-line); }
+.dark .table tr:hover td { background-color: rgb(255 127 0 / 0.07); }
+.dark .input::placeholder { color: rgb(170 166 159 / 0.6); }
+.dark img:not([src$=".svg"]) { filter: brightness(0.94); }
+.dark ::selection { background: rgb(255 127 0 / 0.45); color: #fff; }
+.dark ::-webkit-scrollbar-thumb { background: #2e2d2b; border-radius: 8px; }
+.dark ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+
+/* Switching themes: the new theme spreads in a circle from the switch (where supported) */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.theme-fade, .theme-fade * { transition: background-color .3s ease, border-color .3s ease, color .2s ease !important; }
+
+/* Moon and stars in the theme switch */
+@keyframes zp-twinkle { 0%, 100% { opacity: .2; transform: scale(.6); } 50% { opacity: 1; transform: scale(1); } }
+.zp-star { animation: zp-twinkle 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .zp-star { animation: none; opacity: .8; } }
+
+/* Letters and payslips always print light */
+@media print {
+  .dark { color-scheme: light; --color-surface: #fff; --color-canvas: #fff; --color-line: #ebe9e5; --color-muted: #66625c; --zp-fg: #0a0a0a; }
+  .dark body { background: #fff !important; }
+  .dark .text-ink { color: #0a0a0a; }
+}
+
+/* Phones: tables marked by <TableCards> show one card per row, every column visible (no sideways scrolling). */
+@media (max-width: 639.98px) {
+  table.tcards, table.tcards > tbody, table.tcards > tbody > tr, table.tcards > tbody > tr > td { display: block; width: 100% !important; min-width: 0 !important; }
+  table.tcards { min-width: 0 !important; }
+  table.tcards > thead { display: none; }
+  table.tcards > tbody > tr { border-top: 1px solid var(--color-line); padding: 0.75rem 1rem; }
+  table.tcards > tbody > tr:first-child { border-top: 0; }
+  table.tcards > tbody > tr > td { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border: 0; padding: 0.3rem 0;
+    text-align: right; white-space: normal !important; overflow-wrap: anywhere; }
+  table.tcards > tbody > tr > td::before { content: attr(data-label); flex: 0 0 40%; max-width: 40%; text-align: left; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-muted); overflow-wrap: normal; word-break: normal; hyphens: auto; }
+  table.tcards > tbody > tr > td[data-label=""] { justify-content: flex-end; }
+  table.tcards > tbody > tr > td[data-label=""]::before { display: none; }
+  table.tcards > tbody > tr > td[colspan] { justify-content: center; text-align: center; }
+  /* The first column (usually the name or date) reads as the card's title. */
+  table.tcards > tbody > tr > td:first-child:not([colspan]) { justify-content: flex-start; text-align: left; font-weight: 600; padding-bottom: 0.4rem; }
+  table.tcards > tbody > tr > td:first-child:not([colspan])::before { display: none; }
+  table.tcards > tbody > tr > td > * { min-width: 0; }
+  table.tcards > tbody > tr > td > :is(input, select) { max-width: 60%; }
+  table.tcards > tbody > tr:hover > td { background: transparent; }
+}

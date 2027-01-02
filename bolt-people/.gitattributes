@@ -1,0 +1,2 @@
+# Release archives (git archive) leave out test screenshots and local tooling; the files stay in the repository.
+/*.png export-ignore
