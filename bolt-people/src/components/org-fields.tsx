@@ -40,7 +40,7 @@ export function DeptFields({ d = {}, users, depts }: { d?: De; users: { id: stri
         <Field label="Department head"><select name="headId" className="input" defaultValue={d.headId ?? ""}><option value="">—</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
         <Field label="Parent department"><select name="parentId" className="input" defaultValue={d.parentId ?? ""}><option value="">—</option>{depts.filter((x) => x.id !== d.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       </Row>
-      <Field label="Colour" hint="Shown on work items and time logs. Employees in a Sales department check in without adding work."><input type="color" name="color" className="input h-11 p-1" defaultValue={d.color ?? DEPT_COLORS[depts.length % DEPT_COLORS.length]} /></Field>
+      <Field label="Colour" hint="Shown on work items and time logs."><input type="color" name="color" className="input h-11 p-1" defaultValue={d.color ?? DEPT_COLORS[depts.length % DEPT_COLORS.length]} /></Field>
     </>
   );
 }

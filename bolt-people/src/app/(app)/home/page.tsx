@@ -45,7 +45,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const status = (a?: { checkOutAt: Date | null }[]) => (!a?.length ? "Yet to check-in" : a[0].checkOutAt ? "Checked out" : "In");
   const planned = logs.filter((l) => l.planned);
   // Daily target: the hours that must be worked today (9 h on weekdays, Saturday's shorter shift on Saturdays).
-  const planRequired = needsWorkPlan(user.department?.name);
+  const planRequired = needsWorkPlan(user);
   const meta = { departmentId: user.departmentId ?? "", role: user.designation, date: today, target: requiredMinutes(today, shift) };
   const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
   const closedNote = !att ? await checkInClosedReason(user, today)

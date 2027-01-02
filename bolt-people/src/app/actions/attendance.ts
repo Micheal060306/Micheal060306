@@ -60,7 +60,7 @@ export async function checkIn(input: { selfie: string; plan: Partial<PlanItem>[]
   if (closed) return { error: closed };
   const plan = await cleanPlan(input.plan ?? []);
   if (typeof plan === "string") return { error: plan };
-  if (plan.length === 0 && needsWorkPlan(user.department?.name)) return { error: "Add at least one work item to today's plan." };
+  if (plan.length === 0 && needsWorkPlan(user)) return { error: "Add at least one work item to today's plan." };
   if (await db.attendance.findUnique({ where: { userId_date: { userId: user.id, date: today } } })) return { error: "You have already checked in today." };
   const cfg = await getSettings();
   if (cfg.blockCheckinOnLeave === "1") {
@@ -183,7 +183,7 @@ export async function deletePlanItem(id: string) {
   const d = await openDay();
   if ("error" in d) return { error: d.error };
   const left = await db.timeLog.count({ where: { userId: d.user.id, date: d.today, planned: true, id: { not: id } } });
-  if (!left && needsWorkPlan(d.user.department?.name)) return { error: "Keep at least one work item in today's plan." };
+  if (!left && needsWorkPlan(d.user)) return { error: "Keep at least one work item in today's plan." };
   await db.timeLog.deleteMany({ where: { id, userId: d.user.id, date: d.today, planned: true, status: "PLANNED" } });
   revalidatePath("/", "layout");
   return { ok: true };

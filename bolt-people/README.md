@@ -7,7 +7,7 @@ See **[PLAN.md](./PLAN.md)** for the feature list, the external services to conn
 ## What is different from Zera People
 
 - **Departments instead of projects.** Work items, jobs, time logs and reports use the organization's departments (Operations → Employee Information → Departments). A new work item starts on the employee's own department.
-- **Sales employees add no work.** Anyone in a department with the word "Sales" in its name checks in and out with location and selfie only. Everyone else must plan at least one work item. The rule is `needsWorkPlan` in `src/lib/work-plan.ts`.
+- **Work at check-in is a switch per person.** Settings → Users → "Asks for work" (super admin). On: the person plans at least one work item at check-in and reviews it at check-out. Off (the default for a new employee): location and selfie only. Stored in `User.workPlan`; the rule is `needsWorkPlan` in `src/lib/work-plan.ts`.
 - **Bolt branding.** The logo is drawn in `src/components/bolt-logo.tsx`; the check-in and check-out animations are made from the same shapes (`bolt-moment.tsx` and the `.bm-*` rules in `globals.css`).
 
 ## Run locally

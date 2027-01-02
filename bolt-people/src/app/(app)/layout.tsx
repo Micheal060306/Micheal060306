@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {children}
       {session && <SessionTimer endsAt={session.endsAt} />}
       {!user.welcomedAt && (
-        <WelcomeTour firstName={user.preferredName || user.firstName || user.name.split(" ")[0]} orgName={s.orgName} admin={isAdmin(user)} planRequired={needsWorkPlan(user.department?.name)}
+        <WelcomeTour firstName={user.preferredName || user.firstName || user.name.split(" ")[0]} orgName={s.orgName} admin={isAdmin(user)} planRequired={needsWorkPlan(user)}
           rules={[
             s.checkInCutoff && `Check in before ${fmtHm(s.checkInCutoff)}`, s.checkOutCutoff && `check out before ${fmtHm(s.checkOutCutoff)}`,
           ].filter(Boolean).join(" and ") + (s.checkInCutoff || s.checkOutCutoff ? ", or the day counts as leave. " : "Remember to check out. ") + (s.strictHours === "1" ? "Work the full shift; for a short day, ask for an hourly permission." : "")}

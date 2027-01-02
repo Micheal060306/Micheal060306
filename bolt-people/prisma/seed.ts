@@ -42,7 +42,7 @@ async function main() {
   const hash = await bcrypt.hash("bolt@123", 10);
   const mk = (empCode: string, name: string, email: string, role: string, designation: string, dept: string, o: { managerId?: string; joined?: string; dob?: string; gender?: string; loc?: string; type?: string } = {}) =>
     db.user.create({ data: {
-      empCode, name, email, role, designation, departmentId: D[dept], locationId: o.loc ?? chennai.id, shiftId: general.id, passwordHash: hash, welcomedAt: new Date(),
+      empCode, name, email, role, designation, departmentId: D[dept], locationId: o.loc ?? chennai.id, shiftId: general.id, workPlan: dept !== "Sales", passwordHash: hash, welcomedAt: new Date(),
       joinDate: new Date(`${o.joined ?? `${year - 1}-06-01`}T00:00:00Z`), managerId: o.managerId, dob: o.dob, gender: o.gender ?? "", employeeType: o.type ?? "PERMANENT",
       phone: "+91 98" + empCode.slice(-3).padStart(8, "4"), address: "Anna Nagar, Chennai 600040",
     } });
@@ -128,7 +128,7 @@ async function main() {
         source: idx % 2 ? "MOBILE" : "WEB", status: work < (dow === 6 ? 300 : 540) ? (work >= (dow === 6 ? 150 : 270) ? "HALF_DAY" : "ABSENT") : late > 15 ? "LATE" : "PRESENT", workMinutes: work,
       } });
       const slots = dow === 6 ? [["10:00", "12:30"], ["12:30", "15:00"]] : [["10:00", "11:00"], ["11:00", "13:00"], ["14:00", "16:00"], ["16:00", "19:00"]];
-      if (u.departmentId === D["Sales"]) continue; // sales employees check in without a work plan
+      if (!u.workPlan) continue; // checks in without a work plan
       const mine = jobs.filter((j) => j.assigneeIds.includes(u.id));
       await db.timeLog.createMany({ data: slots.map(([s, e], j) => {
         const job = mine[j % Math.max(1, mine.length)];

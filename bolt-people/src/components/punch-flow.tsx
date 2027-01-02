@@ -22,12 +22,12 @@ function reviewProblem(items: SavedItem[], outcomes: Outcome[]) {
   return "";
 }
 
-/** Location → selfie → work plan (check-in) or review (check-out). Sales employees have no work step: they finish at the selfie. */
+/** Location → selfie → work plan (check-in) or review (check-out). People with the work plan switched off finish at the selfie. */
 export function PunchFlow({ mode, office, departments, meta, planRequired, items, onClose, onSuccess }: {
   mode: "in" | "out"; office: Office; departments: Dept[]; meta: Meta; planRequired: boolean; items: SavedItem[]; onClose: () => void; onSuccess?: (mode: "in" | "out") => void;
 }) {
   const router = useRouter();
-  // Items already on today's plan (e.g. someone moved to Sales during the day) are still reviewed at check-out.
+  // Items already on today's plan (e.g. the switch was turned off during the day) are still reviewed at check-out.
   const workStep = planRequired || (mode === "out" && items.length > 0);
   const steps = ["Location", "Selfie", ...(workStep ? [mode === "in" ? "Plan your day" : "Close your day"] : [])];
   const lastStep = steps.length - 1;

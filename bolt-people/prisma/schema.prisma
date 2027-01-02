@@ -103,6 +103,7 @@ model User {
   personalEmail    String      @default("")
   permanentAddress String @db.Text      @default(dbgenerated("('')"))
   onboardingStatus String      @default("COMPLETED") // IN_PROGRESS | COMPLETED
+  workPlan         Boolean     @default(false) // asks for work at check-in and check-out (Settings → Users)
   loginStatus      String      @default("ENABLED") // ENABLED | DISABLED | INVITED
   biometricId      String      @default("")
   inviteToken      String?     @unique

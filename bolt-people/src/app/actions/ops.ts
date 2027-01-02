@@ -607,6 +607,23 @@ export async function sendInvite(userId: string) {
   revalidatePath("/settings", "layout");
   return { ok: true, link: `/invite/${token}` };
 }
+/** Whether check-in asks for work: one person, or everyone active (userId null). Super admin only. */
+export async function setWorkPlan(userId: string | null, on: boolean): Promise<{ error?: string; ok?: boolean }> {
+  const me = await requireAdmin();
+  if (me.role !== "SUPER_ADMIN") return { error: "Only a super admin can change who is asked for work." };
+  if (typeof on !== "boolean" || (userId !== null && typeof userId !== "string")) return { error: "Invalid request." };
+  if (userId === null) {
+    const { count } = await db.user.updateMany({ where: { active: true, workPlan: !on }, data: { workPlan: on } });
+    await audit(me, on ? "enable" : "disable", "WorkPlan", "", `everyone active (${count} changed)`);
+  } else {
+    const u = await db.user.findUnique({ where: { id: userId }, select: { empCode: true, name: true, active: true } });
+    if (!u?.active) return { error: "That employee is not active." };
+    await db.user.update({ where: { id: userId }, data: { workPlan: on } });
+    await audit(me, on ? "enable" : "disable", "WorkPlan", userId, `${u.empCode} ${u.name}`);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
 /** Public: set a password from an invitation link. */
 export async function acceptInvite(_: Result, fd: FormData): Promise<Result> {
   const token = str(fd, "token"), p1 = String(fd.get("password") ?? ""), p2 = String(fd.get("confirm") ?? "");

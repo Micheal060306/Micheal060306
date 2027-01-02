@@ -23,9 +23,9 @@ export const OUTCOMES = [
 export const DURATIONS = [15, 30, 45, 60, 75, 90, 105, 120];
 export const GENERAL = "__general"; // "General / no department" in the department picker
 
-/** Sales employees check in and out without adding work: any department with the word "Sales" in its name counts
- *  (Sales, Inside Sales, Sales & Admissions). Everyone else must plan at least one work item. */
-export const needsWorkPlan = (department?: string | null) => !/\bsales\b/i.test(department ?? "");
+/** Whether this person plans work at check-in, switched per person in Settings → Users (super admin).
+ *  Off: check-in and check-out need only the location and a selfie. */
+export const needsWorkPlan = (user: { workPlan: boolean }) => user.workPlan;
 
 export type PlanItem = { departmentId: string | null; category: string; task: string; description: string; priority: string; minutes: number };
 export type Outcome = { id: string; status: string; remark: string; minutes: number };
